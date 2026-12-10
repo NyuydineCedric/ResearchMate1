@@ -1,0 +1,40 @@
+.project-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 12rem 9rem auto;
+  grid-template-areas: 'main progress schedule actions';
+  align-items: center;
+  gap: 1.5rem;
+  padding: 1.1rem 1.25rem;
+}
+.project-card + .project-card { border-top: 1px solid var(--line); }
+.project-card-main { grid-area: main; min-width: 0; }
+.project-card-title { display: flex; align-items: center; flex-wrap: wrap; gap: 0.6rem; }
+.project-card-title h3 { font-size: var(--text-lg); overflow-wrap: anywhere; }
+.project-card-description { margin-top: 0.25rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-2); font-size: var(--text-sm); }
+.project-card-meta { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin-top: 0.4rem; color: var(--ink-3); font-size: var(--text-xs); }
+
+.project-card-progress { grid-area: progress; display: flex; align-items: center; gap: 0.75rem; }
+.project-card-progress strong { min-width: 4ch; text-align: right; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.project-card-schedule { grid-area: schedule; }
+.project-card-deadline { display: flex; align-items: center; gap: 0.4rem; font-size: var(--text-sm); font-weight: 600; }
+.project-card-deadline.tone-late { color: var(--danger); }
+.project-card-due { margin-top: 0.2rem; color: var(--ink-2); font-size: var(--text-xs); }
+.project-card-actions { grid-area: actions; display: flex; gap: 0.15rem; }
+
+.progress-slider { flex: 1; min-width: 0; height: 1.25rem; margin: 0; appearance: none; background: transparent; border-radius: var(--radius-pill); cursor: pointer; }
+.progress-slider::-webkit-slider-runnable-track { height: 0.375rem; border-radius: var(--radius-pill); background: linear-gradient(to right, var(--bar) var(--fill), var(--surface-sunken) var(--fill)); }
+.progress-slider::-moz-range-track { height: 0.375rem; border-radius: var(--radius-pill); background: linear-gradient(to right, var(--bar) var(--fill), var(--surface-sunken) var(--fill)); }
+.progress-slider::-webkit-slider-thumb { appearance: none; width: 0.9rem; height: 0.9rem; margin-top: -0.2625rem; border: 2px solid var(--bar); border-radius: 50%; background: var(--surface); }
+.progress-slider::-moz-range-thumb { width: 0.65rem; height: 0.65rem; border: 2px solid var(--bar); border-radius: 50%; background: var(--surface); }
+.progress-slider:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+@container (max-width: 46rem) {
+  .project-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'main actions' 'progress progress' 'schedule schedule';
+    gap: 0.75rem;
+  }
+  .project-card-actions { align-self: start; }
+  .project-card-schedule { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
+  .project-card-due { margin-top: 0; }
+}

@@ -1,0 +1,50 @@
+.ribbon { padding: 0 1.2rem; border-bottom: 1px solid var(--line); background: var(--surface); }
+.ribbon .tabs { border-bottom: 0; gap: 1.2rem; }
+.ribbon-panel { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.7rem 0.4rem; padding: 0.5rem 0 0.7rem; min-height: 4.4rem; }
+
+.ribbon-group { display: flex; flex-direction: column; justify-content: space-between; gap: 0.35rem; padding: 0 1rem; border-right: 1px solid var(--line); flex: none; }
+.ribbon-group:first-child { padding-left: 0; }
+.ribbon-group:last-child { border-right: 0; }
+.ribbon-group-row { display: flex; align-items: center; gap: 0.2rem; min-height: 2.1rem; }
+.ribbon-caption { text-align: center; font-size: var(--text-xs); color: var(--ink-3); }
+
+@media (max-width: 760px) {
+  .ribbon { padding: 0 0.8rem; }
+  .ribbon-group { flex: 1 1 100%; padding: 0; border-right: 0; }
+  .ribbon-group-row { flex-wrap: wrap; }
+  .ribbon-caption { text-align: left; }
+  .ribbon-url, .ribbon-reference { width: 100%; }
+}
+
+.ribbon .control { min-height: 2.1rem; padding-block: 0.25rem; font-size: var(--text-sm); border-radius: var(--radius-sm); }
+.ribbon-font { width: 9.5rem; }
+.ribbon-size { width: 4.6rem; margin-right: 0.3rem; }
+.ribbon-style { width: 8.2rem; margin-right: 0.3rem; }
+.ribbon-url { width: 14rem; }
+.ribbon-reference { width: 15rem; }
+
+.tool-button {
+  display: grid; place-items: center; min-width: 2.1rem; height: 2.1rem; padding: 0 0.3rem;
+  border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--ink); font-size: var(--text-md);
+}
+.tool-button:hover:not(:disabled) { background: var(--surface-sunken); }
+.tool-button:disabled { opacity: 0.4; }
+.tool-button.is-active { background: var(--marker-soft); border-color: var(--marker); color: var(--ink); }
+:root[data-theme='dark'] .tool-button.is-active { background: color-mix(in srgb, var(--marker) 25%, transparent); }
+.tool-button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+.color-tool { position: relative; display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: var(--radius-sm); cursor: pointer; }
+.color-tool:hover { background: var(--surface-sunken); }
+.color-tool input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.color-tool-face { font-weight: 700; line-height: 1; padding-bottom: 0.15rem; border-bottom: 3px solid var(--swatch); }
+.color-tool-face.is-highlight { padding: 0 0.2rem 0.1rem; border: 0; background: var(--swatch); color: #101a33; border-radius: 3px; font-size: var(--text-sm); }
+.color-tool:focus-within { box-shadow: var(--focus-ring); }
+
+.ribbon-divider { width: 1px; align-self: stretch; margin: 0.35rem 0.3rem; background: var(--line); }
+.ribbon-text-button { height: 2.1rem; padding: 0 0.8rem; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); font-size: var(--text-sm); font-weight: 600; white-space: nowrap; }
+.ribbon-text-button:hover { background: var(--surface-sunken); }
+.ribbon-text-button.is-active { background: var(--marker-soft); border-color: var(--marker); }
+.ribbon-note { color: var(--ink-3); font-size: var(--text-sm); white-space: nowrap; }
+.ribbon-control { display: flex; align-items: center; gap: 0.5rem; font-size: var(--text-sm); color: var(--ink-2); white-space: nowrap; }
+.ribbon-control .control { width: auto; }
+.ribbon-check { display: flex; align-items: center; gap: 0.5rem; font-size: var(--text-sm); }

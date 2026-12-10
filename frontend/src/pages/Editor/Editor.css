@@ -1,0 +1,35 @@
+.editor-page { display: flex; flex-direction: column; gap: 1.25rem; }
+.editor-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; }
+.editor-heading p { margin-top: 0.5rem; color: var(--ink-2); font-size: var(--text-lg); }
+@media (max-width: 640px) { .editor-heading h1 { font-size: var(--text-2xl); } }
+
+.editor-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
+.editor-titlebar { display: flex; align-items: center; gap: 0.9rem; padding: 0.9rem 1.2rem; flex-wrap: wrap; }
+.editor-title {
+  flex: 1 1 16rem; min-width: 0; padding: 0.3rem 0.5rem; margin-left: -0.5rem;
+  border: 1px solid transparent; border-radius: var(--radius-sm); background: none;
+  font-family: var(--font-display); font-size: var(--text-xl); font-weight: 650; letter-spacing: -0.015em; color: var(--ink);
+}
+.editor-title::placeholder { color: var(--ink-3); }
+.editor-title:hover { border-color: var(--line); }
+.editor-title:focus { outline: none; border-color: var(--pen); box-shadow: var(--focus-ring); }
+.editor-project { width: 13rem; }
+.editor-project .field-label { display: none; }
+.editor-status-text { color: var(--ink-3); font-size: var(--text-sm); white-space: nowrap; }
+.editor-status-text.is-dirty { color: var(--ink); font-weight: 600; }
+.editor-status-text.is-dirty::before { content: ''; display: inline-block; width: 0.5rem; height: 0.5rem; margin-right: 0.45rem; border-radius: 50%; background: var(--marker); box-shadow: 0 0 0 1px var(--warn); }
+.editor-actions { display: flex; gap: 0.5rem; }
+
+.editor-recovery { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: 0.8rem 1.1rem; border: 1px solid var(--marker); border-radius: var(--radius-md); background: var(--marker-soft); font-size: var(--text-sm); }
+.editor-recovery div { display: flex; gap: 0.5rem; }
+:root[data-theme='dark'] .editor-recovery { border-color: color-mix(in srgb, var(--marker) 50%, transparent); }
+
+.editor-page.is-focus { gap: 0.75rem; }
+.editor-page.is-focus .paper-stage { max-height: calc(100dvh - 9rem); }
+.editor-exit-focus { align-self: center; }
+
+@media (max-width: 760px) {
+  .editor-project { width: 100%; }
+  .editor-actions { width: 100%; }
+  .editor-actions .btn { flex: 1; }
+}

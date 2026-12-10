@@ -1,0 +1,4 @@
+.variables-note { margin-bottom: 0.9rem; color: var(--ink-3); font-size: var(--text-sm); }
+.type-chip { display: inline-block; padding: 0.1rem 0.55rem; border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: 650; }
+.type-numeric { background: var(--pen-soft); color: var(--pen); }
+.type-categorical { background: var(--ai-soft); color: var(--ai); }

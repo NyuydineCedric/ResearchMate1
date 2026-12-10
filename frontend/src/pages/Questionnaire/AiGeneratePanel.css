@@ -1,0 +1,7 @@
+.ai-panel { display: flex; flex-direction: column; gap: 1rem; padding: 1.2rem 1.4rem; border: 1px solid color-mix(in srgb, var(--ai) 30%, var(--line)); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--ai-soft) 55%, var(--surface)); }
+.ai-panel-head { display: flex; gap: 0.8rem; }
+.ai-panel-head p { color: var(--ink-2); font-size: var(--text-sm); margin-top: 0.15rem; }
+.ai-panel-icon { flex: none; display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: var(--radius-md); background: var(--ai); color: #fff; }
+.ai-panel-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 1rem; align-items: end; }
+.ai-panel .form-error { color: var(--danger); font-size: var(--text-sm); font-weight: 500; }
+@media (max-width: 760px) { .ai-panel-row { grid-template-columns: 1fr; } }

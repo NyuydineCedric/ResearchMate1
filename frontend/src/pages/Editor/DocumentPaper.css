@@ -1,0 +1,70 @@
+.paper-stage {
+  overflow: auto;
+  padding: 1.75rem 1rem 3rem;
+  background: var(--surface-sunken);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  max-height: calc(100dvh - 17rem);
+  min-height: 24rem;
+}
+.paper-zoom { width: max-content; margin: 0 auto; }
+
+.paper {
+  position: relative;
+  width: var(--page-w);
+}
+
+.paper-editable {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: var(--page-w);
+  outline: none;
+  font-family: var(--font-doc);
+  font-size: 11pt;
+  line-height: 1.65;
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: none;
+  caret-color: var(--pen);
+}
+.paper-sheet {
+  box-sizing: border-box;
+  flex: 0 0 var(--page-h);
+  width: var(--page-w);
+  height: var(--page-h);
+  padding: var(--page-margin);
+  overflow: visible;
+  background: #fff;
+  color: #1b2233;
+  box-shadow: 0 1px 2px rgba(16, 26, 51, 0.12), 0 10px 30px -12px rgba(16, 26, 51, 0.35);
+}
+/* Each sheet stays white in dark mode: it represents paper, and exports are white too. */
+.paper-editable[data-empty='true']::before {
+  content: 'Start writing…';
+  position: absolute;
+  top: var(--page-margin);
+  left: var(--page-margin);
+  color: #8a94ab;
+  pointer-events: none;
+}
+
+.paper-sheet > :first-child { margin-top: 0; }
+.paper-sheet p { margin: 0 0 0.8em; }
+.paper-sheet h1 { margin: 0.2em 0 0.5em; font-family: var(--font-display); font-size: 26pt; line-height: 1.12; color: #101a33; }
+.paper-sheet h2 { margin: 1.1em 0 0.4em; font-family: var(--font-display); font-size: 17pt; line-height: 1.2; color: #101a33; }
+.paper-sheet h3 { margin: 1em 0 0.35em; font-family: var(--font-display); font-size: 13.5pt; line-height: 1.25; color: #101a33; }
+.paper-sheet blockquote { margin: 0.9em 0 0.9em 0.5em; padding: 0.1em 0 0.1em 1em; border-left: 3px solid var(--marker); color: #4a5873; font-style: italic; }
+.paper-sheet ul, .paper-sheet ol { margin: 0 0 0.8em; padding-left: 1.6em; }
+.paper-sheet li { margin: 0.15em 0; }
+.paper-sheet a { color: #2a3fe0; }
+.paper-sheet hr { border: 0; border-top: 1px solid #c3ccdb; margin: 1.2em 0; }
+.paper-sheet code { padding: 0.1em 0.3em; border-radius: 4px; background: #eef1f7; font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; }
+.paper-sheet pre { padding: 0.8em 1em; border-radius: 8px; background: #eef1f7; overflow-x: auto; }
+.paper-sheet table { width: 100%; border-collapse: collapse; margin: 1em 0; }
+.paper-sheet th, .paper-sheet td { border: 1px solid #c3ccdb; padding: 0.45em 0.6em; text-align: left; vertical-align: top; }
+.paper-sheet img { display: block; max-width: 100%; height: auto; margin: 1rem auto; }
+.paper-sheet figcaption { margin-top: 0.4em; color: #586575; font-size: 0.9em; text-align: center; }
+.paper-editable ::selection { background: var(--marker); color: #101a33; }
+
+@media (max-width: 960px) { .paper-stage { max-height: none; } }

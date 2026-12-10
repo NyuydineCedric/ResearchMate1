@@ -1,0 +1,4 @@
+.progress { height: 0.5rem; border-radius: var(--radius-pill); background: var(--surface-sunken); overflow: hidden; }
+.progress-fill { display: block; height: 100%; border-radius: inherit; background: var(--pen); transition: width 0.25s ease; }
+.progress-ok .progress-fill { background: var(--ok); }
+.progress-ai .progress-fill { background: var(--ai); }

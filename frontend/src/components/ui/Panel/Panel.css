@@ -1,0 +1,13 @@
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); min-width: 0; }
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 1.4rem 0;
+}
+.panel-header h2 { font-size: var(--text-lg); }
+.panel-description { margin-top: 0.2rem; color: var(--ink-2); font-size: var(--text-sm); }
+.panel-actions { display: flex; align-items: center; gap: 0.5rem; }
+.panel-body { padding: 1.1rem 1.4rem 1.4rem; }
+.panel-body.is-flush { padding: 0.6rem 0 0; }

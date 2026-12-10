@@ -1,0 +1,4 @@
+/* Self-hosted variable fonts (bundled by Vite, no network request to Google). */
+@import '@fontsource-variable/public-sans';
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource-variable/literata';

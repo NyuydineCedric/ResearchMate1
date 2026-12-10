@@ -1,0 +1,8 @@
+.q-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.q-list-item { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; width: 100%; padding: 0.75rem 0.9rem; border: 1px solid transparent; border-radius: var(--radius-md); background: none; text-align: left; }
+.q-list-item:hover { background: var(--surface-sunken); }
+.q-list-item.is-active { background: var(--surface); border-color: var(--line-strong); }
+.q-list-title { font-weight: 650; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.q-list-meta, .q-list-project { font-size: var(--text-xs); color: var(--ink-3); }
+.q-list-empty { color: var(--ink-3); font-size: var(--text-sm); padding: 0 0.2rem; }
+.q-list-loading { display: flex; flex-direction: column; gap: 0.5rem; }

@@ -1,0 +1,14 @@
+.conversations { display: flex; flex-direction: column; gap: 0.9rem; min-height: 0; }
+.conversations ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.1rem; overflow-y: auto; }
+.conversations li { position: relative; border-radius: var(--radius-md); }
+.conversations li:hover { background: var(--surface-sunken); }
+.conversations li.is-active { background: var(--surface-sunken); }
+.conversation-item { display: flex; flex-direction: column; gap: 0.15rem; width: 100%; padding: 0.65rem 2.4rem 0.65rem 0.8rem; border: 0; background: none; text-align: left; }
+.conversation-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: flex-start; max-width: 100%; }
+.conversation-meta { font-size: var(--text-xs); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conversation-delete { position: absolute; right: 0.25rem; top: 50%; transform: translateY(-50%); opacity: 0; }
+.conversations li:hover .conversation-delete,
+.conversation-delete:focus-visible { opacity: 1; }
+.conversations-empty { color: var(--ink-3); font-size: var(--text-sm); padding: 0 0.3rem; }
+.conversations-loading { display: flex; flex-direction: column; gap: 0.5rem; }
+@media (hover: none) { .conversation-delete { opacity: 1; } }

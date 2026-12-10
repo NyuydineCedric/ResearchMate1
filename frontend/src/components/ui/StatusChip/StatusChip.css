@@ -1,0 +1,17 @@
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.18rem 0.6rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--surface-sunken);
+  color: var(--ink-2);
+}
+.status-chip::before { content: ''; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: currentColor; }
+.status-planning { background: var(--pen-soft); color: var(--pen); }
+.status-active { background: var(--ok-soft); color: var(--ok); }
+.status-paused { background: var(--warn-soft); color: var(--warn); }
+.status-completed { background: var(--surface-sunken); color: var(--ink-2); }

@@ -1,0 +1,21 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Run backend and frontend (dev)",
+			"type": "shell",
+			"command": "powershell",
+			"args": ["-ExecutionPolicy", "Bypass", "-File", "run.ps1"],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Build frontend and run everything on :8000",
+			"type": "shell",
+			"command": "powershell",
+			"args": ["-ExecutionPolicy", "Bypass", "-File", "run.ps1", "-Production"],
+			"isBackground": true,
+			"problemMatcher": []
+		}
+	]
+}

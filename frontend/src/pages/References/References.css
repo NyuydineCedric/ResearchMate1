@@ -1,0 +1,15 @@
+.references-panel, .references-empty { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.references-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 0.8rem; padding: 0.9rem 1.25rem; border-bottom: 1px solid var(--line); }
+.references-search { position: relative; flex: 1; min-width: 12rem; max-width: 24rem; }
+.references-search .icon { position: absolute; left: 0.8rem; top: 50%; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
+.references-search .control { padding-left: 2.5rem; }
+.references-type { width: auto; min-width: 12rem; }
+.references-count { margin-left: auto; color: var(--ink-3); font-size: var(--text-sm); }
+.references-disclaimer { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.9rem; color: var(--ink-3); font-size: var(--text-sm); }
+.references-none { padding: 2rem 1rem; }
+.references-loading { display: flex; flex-direction: column; gap: 0.75rem; }
+
+.references-empty { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; padding: 4rem 1.5rem; text-align: center; }
+.references-empty-icon { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: var(--radius-lg); background: var(--surface-sunken); color: var(--ink-2); }
+.references-empty h2 { font-size: var(--text-xl); }
+.references-empty p { max-width: 46ch; margin-bottom: 0.5rem; color: var(--ink-2); line-height: 1.6; }

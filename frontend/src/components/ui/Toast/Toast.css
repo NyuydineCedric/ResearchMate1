@@ -1,0 +1,54 @@
+/* Bottom-centre: row actions, primary buttons and the sidebar are all edge-aligned,
+   so centred toasts never sit on top of something the user is about to click. */
+.toast-viewport {
+  position: fixed;
+  left: 50%;
+  bottom: 1.25rem;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  width: min(26rem, calc(100vw - 2.5rem));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--radius-md);
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--text-sm);
+  animation: toast-in 0.18s ease-out;
+}
+.toast p { flex: 1; line-height: 1.45; padding-top: 0.05rem; }
+.toast .icon { flex: none; margin-top: 0.1rem; }
+.toast-success .icon { color: #5fe0b8; }
+.toast-error { background: #8c1f1f; color: #fff; }
+.toast-info .icon { color: var(--marker); }
+:root[data-theme='dark'] .toast { background: #e9edf8; color: #101a33; }
+:root[data-theme='dark'] .toast-success .icon { color: #0e8a6d; }
+:root[data-theme='dark'] .toast-info .icon { color: #2a3fe0; }
+:root[data-theme='dark'] .toast-error { background: #ffb4b4; color: #3d0d0d; }
+
+.toast-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+}
+.toast-close:hover { opacity: 1; background: rgba(255, 255, 255, 0.15); }
+
+@keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
