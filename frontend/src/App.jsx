@@ -15,6 +15,7 @@ const Analysis = lazy(() => import('./pages/Analysis'))
 const Assistant = lazy(() => import('./pages/Assistant'))
 const Settings = lazy(() => import('./pages/Settings'))
 const NotFound = lazy(() => import('./pages/NotFound'))
+const SharedDocument = lazy(() => import('./pages/SharedDocument/SharedDocument'))
 
 export default function App() {
   return (
@@ -24,6 +25,7 @@ export default function App() {
         <Route path="/signup" element={<AuthPage mode="signup" />} />
         <Route path="/login" element={<AuthPage mode="login" />} />
       </Route>
+        <Route path="/share/:token" element={<SharedDocument />} />
       <Route element={<RequireAuth />}>
         <Route element={<AppShell />}>
           <Route path="/dashboard" element={<Dashboard />} />

@@ -1,0 +1,37 @@
+.shared-page { width: min(100% - 2rem, 72rem); margin: 0 auto; padding: 1.25rem 0 2rem; }
+.shared-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.shared-brand { display: flex; align-items: center; gap: 0.6rem; color: var(--ink); font-weight: 700; }
+.shared-brand-mark { display: grid; width: 2rem; height: 2rem; place-items: center; border-radius: 0.6rem; background: var(--pen); color: #fff; font-family: var(--font-display); }
+.shared-access { padding: 0.3rem 0.7rem; border-radius: var(--radius-pill); background: var(--surface-sunken); color: var(--ink-2); font-size: var(--text-sm); }
+.shared-access.can-edit { background: var(--marker-soft); color: var(--ink); }
+.shared-document-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 1.5rem 0 1rem; }
+.shared-title, .shared-title-readonly { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font-family: var(--font-display); font-size: clamp(1.35rem, 4vw, 2rem); font-weight: 700; letter-spacing: -0.02em; }
+.shared-title { padding: 0.3rem; border-radius: var(--radius-sm); }
+.shared-title:focus { outline: none; box-shadow: var(--focus-ring); }
+.shared-title-readonly { margin: 0; }
+.shared-document-actions { display: flex; align-items: center; gap: 0.75rem; }
+.shared-save-status { color: var(--ink-3); font-size: var(--text-sm); white-space: nowrap; }
+.shared-paper-card { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.shared-paper-card .paper-stage { max-height: none; min-height: 60vh; }
+.shared-paper-card .paper-editable[contenteditable='false'] { cursor: default; }
+.shared-review { display: grid; grid-template-columns: minmax(14rem, 0.8fr) minmax(0, 1.2fr); gap: 1rem 2rem; margin-top: 1.5rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.shared-review h2 { grid-column: 1 / -1; font-family: var(--font-display); font-size: var(--text-xl); }
+.shared-comment-form { display: flex; flex-direction: column; align-items: stretch; gap: 0.8rem; }
+.shared-comment-form .btn { align-self: flex-start; }
+.shared-comment-list { display: flex; flex-direction: column; gap: 0.75rem; }
+.shared-comment { padding: 0.85rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-raised, var(--surface)); }
+.shared-comment header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.4rem 1rem; font-size: var(--text-sm); }
+.shared-comment time { color: var(--ink-3); }
+.shared-comment p { margin-top: 0.5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.shared-no-comments, .shared-view-note, .shared-message { color: var(--ink-2); }
+.shared-view-note { margin: 1rem 0; font-size: var(--text-sm); }
+.shared-error { color: var(--danger); font-size: var(--text-sm); }
+.shared-unavailable { max-width: 38rem; margin: 5rem auto; padding: 2rem; text-align: center; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+.shared-unavailable p { margin-top: 0.75rem; color: var(--ink-2); }
+.shared-footer { padding-top: 2rem; color: var(--ink-3); font-size: var(--text-xs); text-align: center; }
+@media (max-width: 700px) {
+  .shared-document-heading { align-items: stretch; flex-direction: column; }
+  .shared-document-actions { justify-content: space-between; }
+  .shared-review { grid-template-columns: 1fr; }
+  .shared-review h2 { grid-column: auto; }
+}

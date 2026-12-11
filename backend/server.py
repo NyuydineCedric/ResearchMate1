@@ -138,6 +138,17 @@ def initialize_database(path: Path | None = None) -> None:
         )
         connection.execute(
             """
+            CREATE TABLE IF NOT EXISTS document_comments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+                author_name TEXT NOT NULL,
+                content TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
             CREATE TABLE IF NOT EXISTS generated_images (
                 id TEXT PRIMARY KEY,
                 mime_type TEXT NOT NULL CHECK (mime_type IN ('image/png', 'image/jpeg', 'image/webp')),
@@ -284,6 +295,18 @@ def initialize_database(path: Path | None = None) -> None:
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_auth_sessions_expiration ON auth_sessions(expires_at)"
             )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS document_share_links (
+                    token_hash TEXT PRIMARY KEY,
+                    workspace_key TEXT NOT NULL,
+                    document_id INTEGER NOT NULL,
+                    permission TEXT NOT NULL CHECK (permission IN ('view', 'edit')),
+                    created_at TEXT NOT NULL,
+                    UNIQUE (workspace_key, document_id)
+                )
+                """
+            )
 
 
 def workspace_database_path(workspace_key: str) -> Path:
@@ -292,6 +315,20 @@ def workspace_database_path(workspace_key: str) -> Path:
     if not re.fullmatch(r"[0-9a-f]{32}", workspace_key):
         raise ValueError("Invalid account workspace key.")
     return DB_PATH.with_name(f"{DB_PATH.stem}-users") / f"{workspace_key}.sqlite3"
+
+
+def initialize_user_workspaces() -> None:
+    with database(DB_PATH) as connection:
+        workspace_keys = [
+            row["workspace_key"]
+            for row in connection.execute(
+                "SELECT workspace_key FROM auth_users WHERE workspace_key != 'legacy'"
+            ).fetchall()
+        ]
+    for workspace_key in workspace_keys:
+        path = workspace_database_path(workspace_key)
+        if path.is_file():
+            initialize_database(path)
 
 
 def create_password_hash(password: str) -> str:
@@ -2475,6 +2512,68 @@ class ResearchMateHandler(BaseHTTPRequestHandler):
         finally:
             ACTIVE_WORKSPACE_DATABASE.reset(token)
 
+    def authenticated_workspace_key(self) -> str:
+        user = self.request_session_user()
+        if user is None:
+            raise RequestError("Sign in to manage document sharing.", 401)
+        return str(user["workspace_key"])
+
+    def find_share_link(self, token: str) -> dict[str, object] | None:
+        token_hash = hashlib.sha256(token.encode("ascii")).hexdigest()
+        with database(DB_PATH) as connection:
+            row = connection.execute(
+                """
+                SELECT workspace_key, document_id, permission
+                FROM document_share_links WHERE token_hash = ?
+                """,
+                (token_hash,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def read_shared_document(self, token: str) -> tuple[dict[str, object], dict[str, object]] | None:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{40,60}", token):
+            return None
+        link = self.find_share_link(token)
+        if link is None:
+            return None
+        workspace_path = workspace_database_path(str(link["workspace_key"]))
+        if not workspace_path.is_file():
+            return None
+        with database(workspace_path) as connection:
+            row = connection.execute(
+                """
+                SELECT id, title, content, updated_at AS updatedAt
+                FROM documents WHERE id = ?
+                """,
+                (link["document_id"],),
+            ).fetchone()
+            if row is None:
+                return None
+            content = re.sub(
+                r"/api/generated-images/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})",
+                rf"/api/shared-documents/{token}/images/\1",
+                row["content"],
+                flags=re.IGNORECASE,
+            )
+            comments = []
+            if link["permission"] == "edit":
+                comments = [
+                    dict(comment)
+                    for comment in connection.execute(
+                        """
+                        SELECT id, author_name AS authorName, content,
+                               created_at AS createdAt
+                        FROM document_comments
+                        WHERE document_id = ?
+                        ORDER BY id
+                        """,
+                        (link["document_id"],),
+                    ).fetchall()
+                ]
+        document = dict(row)
+        document["content"] = content
+        return document, {"permission": link["permission"], "comments": comments}
+
     def handle_register(self) -> None:
         payload = self.read_json()
         email = self.validate_text(payload, "email", required=True, max_length=254).casefold()
@@ -2626,6 +2725,48 @@ class ResearchMateHandler(BaseHTTPRequestHandler):
             self.send_json({"projects": read_projects()})
         elif path == "/api/documents":
             self.send_json({"documents": read_documents(limit=100)})
+        elif re.fullmatch(r"/api/documents/[1-9][0-9]*/share", path):
+            document_id = int(path.split("/")[-2])
+            workspace_key = self.authenticated_workspace_key()
+            with database() as connection:
+                exists = connection.execute(
+                    "SELECT 1 FROM documents WHERE id = ?", (document_id,)
+                ).fetchone()
+            if exists is None:
+                self.send_json({"error": "Research document not found."}, 404)
+                return
+            with database(DB_PATH) as connection:
+                row = connection.execute(
+                    """
+                    SELECT permission FROM document_share_links
+                    WHERE workspace_key = ? AND document_id = ?
+                    """,
+                    (workspace_key, document_id),
+                ).fetchone()
+            self.send_json({
+                "enabled": row is not None,
+                "permission": row["permission"] if row is not None else "view",
+            })
+        elif re.fullmatch(r"/api/documents/[1-9][0-9]*/comments", path):
+            document_id = int(path.split("/")[-2])
+            with database() as connection:
+                comments = connection.execute(
+                    """
+                    SELECT id, author_name AS authorName, content,
+                           created_at AS createdAt
+                    FROM document_comments
+                    WHERE document_id = ?
+                    ORDER BY id
+                    """,
+                    (document_id,),
+                ).fetchall()
+                exists = connection.execute(
+                    "SELECT 1 FROM documents WHERE id = ?", (document_id,)
+                ).fetchone()
+            if exists is None:
+                self.send_json({"error": "Research document not found."}, 404)
+                return
+            self.send_json({"comments": [dict(comment) for comment in comments]})
         elif re.fullmatch(
             r"/api/generated-images/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
             path,
@@ -2688,6 +2829,112 @@ class ResearchMateHandler(BaseHTTPRequestHandler):
                 return
             self.send_json({"error": "Not found."}, 404)
 
+    def handle_shared_get(self, path: str) -> None:
+        image_match = re.fullmatch(
+            r"/api/shared-documents/([A-Za-z0-9_-]{40,60})/images/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})",
+            path,
+            re.IGNORECASE,
+        )
+        if image_match is not None:
+            link = self.find_share_link(image_match.group(1))
+            if link is None:
+                self.send_json({"error": "This shared document is unavailable."}, 404)
+                return
+            workspace_path = workspace_database_path(str(link["workspace_key"]))
+            if not workspace_path.is_file():
+                self.send_json({"error": "This shared document is unavailable."}, 404)
+                return
+            with database(workspace_path) as connection:
+                document = connection.execute(
+                    "SELECT content FROM documents WHERE id = ?",
+                    (link["document_id"],),
+                ).fetchone()
+                if (
+                    document is None
+                    or re.search(
+                        re.escape(f"/api/generated-images/{image_match.group(2)}"),
+                        document["content"],
+                        re.IGNORECASE,
+                    ) is None
+                ):
+                    self.send_json({"error": "Shared image not found."}, 404)
+                    return
+                image = connection.execute(
+                    "SELECT mime_type, image_data FROM generated_images WHERE id = ?",
+                    (image_match.group(2),),
+                ).fetchone()
+            if image is None:
+                self.send_json({"error": "Shared image not found."}, 404)
+                return
+            image_data = bytes(image["image_data"])
+            self.send_response(200)
+            self.send_header("Content-Type", image["mime_type"])
+            self.send_header("Content-Length", str(len(image_data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(image_data)
+            return
+        match = re.fullmatch(r"/api/shared-documents/([A-Za-z0-9_-]{40,60})", path)
+        if match is None:
+            self.send_json({"error": "Not found."}, 404)
+            return
+        shared = self.read_shared_document(match.group(1))
+        if shared is None:
+            self.send_json({"error": "This shared document is unavailable."}, 404)
+            return
+        document, access = shared
+        self.send_json({"document": document, **access})
+
+    def handle_shared_put(self, path: str) -> None:
+        match = re.fullmatch(r"/api/shared-documents/([A-Za-z0-9_-]{40,60})", path)
+        if match is None:
+            self.send_json({"error": "Not found."}, 404)
+            return
+        token = match.group(1)
+        link = self.find_share_link(token)
+        if link is None:
+            self.send_json({"error": "This shared document is unavailable."}, 404)
+            return
+        if link["permission"] != "edit":
+            self.send_json({"error": "This link only allows viewing."}, 403)
+            return
+        payload = self.read_json()
+        title = self.validate_text(payload, "title", required=True, max_length=200)
+        content = self.validate_text(payload, "content", max_length=900_000)
+        content = re.sub(
+            rf"/api/shared-documents/{re.escape(token)}/images/([0-9a-f]{{8}}-[0-9a-f]{{4}}-4[0-9a-f]{{3}}-[89ab][0-9a-f]{{3}}-[0-9a-f]{{12}})",
+            r"/api/generated-images/\1",
+            content,
+            flags=re.IGNORECASE,
+        )
+        expected_updated_at = payload.get("updatedAt")
+        if not isinstance(expected_updated_at, str) or not expected_updated_at:
+            raise RequestError("updatedAt is required to save this document.")
+        workspace_path = workspace_database_path(str(link["workspace_key"]))
+        with database(workspace_path) as connection:
+            row = connection.execute(
+                "SELECT updated_at FROM documents WHERE id = ?",
+                (link["document_id"],),
+            ).fetchone()
+            if row is None:
+                self.send_json({"error": "This shared document is unavailable."}, 404)
+                return
+            if row["updated_at"] != expected_updated_at:
+                self.send_json({
+                    "error": "This document changed after you opened it. Reload it before saving to avoid overwriting newer edits."
+                }, 409)
+                return
+            updated_at = utc_now()
+            connection.execute(
+                """
+                UPDATE documents SET title = ?, content = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (title, content, updated_at, link["document_id"]),
+            )
+        self.send_json({"updatedAt": updated_at})
+
     def handle_post(self, path: str) -> None:
         if path == "/api/auth/register":
             self.handle_register()
@@ -2697,6 +2944,86 @@ class ResearchMateHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/auth/logout":
             self.handle_logout()
+            return
+        share_match = re.fullmatch(r"/api/documents/([1-9][0-9]*)/share", path)
+        if share_match is not None:
+            payload = self.read_json()
+            permission = payload.get("permission")
+            if permission not in {"view", "edit"}:
+                raise RequestError("permission must be view or edit.")
+            document_id = int(share_match.group(1))
+            workspace_key = self.authenticated_workspace_key()
+            with database() as connection:
+                exists = connection.execute(
+                    "SELECT 1 FROM documents WHERE id = ?", (document_id,)
+                ).fetchone()
+            if exists is None:
+                self.send_json({"error": "Research document not found."}, 404)
+                return
+            token = secrets.token_urlsafe(32)
+            with database(DB_PATH) as connection:
+                connection.execute(
+                    """
+                    DELETE FROM document_share_links
+                    WHERE workspace_key = ? AND document_id = ?
+                    """,
+                    (workspace_key, document_id),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO document_share_links
+                        (token_hash, workspace_key, document_id, permission, created_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        hashlib.sha256(token.encode("ascii")).hexdigest(),
+                        workspace_key,
+                        document_id,
+                        permission,
+                        utc_now(),
+                    ),
+                )
+            self.send_json({"token": token, "permission": permission}, 201)
+            return
+        shared_comment_match = re.fullmatch(
+            r"/api/shared-documents/([A-Za-z0-9_-]{40,60})/comments", path
+        )
+        if shared_comment_match is not None:
+            payload = self.read_json()
+            author_name = self.validate_text(payload, "authorName", required=True, max_length=80)
+            content = self.validate_text(payload, "content", required=True, max_length=5000)
+            link = self.find_share_link(shared_comment_match.group(1))
+            if link is None:
+                self.send_json({"error": "This shared document is unavailable."}, 404)
+                return
+            if link["permission"] != "edit":
+                self.send_json({"error": "This link only allows viewing."}, 403)
+                return
+            workspace_path = workspace_database_path(str(link["workspace_key"]))
+            with database(workspace_path) as connection:
+                exists = connection.execute(
+                    "SELECT 1 FROM documents WHERE id = ?", (link["document_id"],)
+                ).fetchone()
+                if exists is None:
+                    self.send_json({"error": "This shared document is unavailable."}, 404)
+                    return
+                cursor = connection.execute(
+                    """
+                    INSERT INTO document_comments
+                        (document_id, author_name, content, created_at)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (link["document_id"], author_name, content, utc_now()),
+                )
+                row = connection.execute(
+                    """
+                    SELECT id, author_name AS authorName, content,
+                           created_at AS createdAt
+                    FROM document_comments WHERE id = ?
+                    """,
+                    (cursor.lastrowid,),
+                ).fetchone()
+            self.send_json({"comment": dict(row)}, 201)
             return
         if path == "/api/writing-assistant/reference":
             payload = self.read_json(MAX_REFERENCE_REQUEST_BYTES)
@@ -3409,6 +3736,15 @@ class ResearchMateHandler(BaseHTTPRequestHandler):
 
     def do_PUT(self) -> None:
         path = urlsplit(self.path).path
+        if path.startswith("/api/shared-documents/"):
+            try:
+                self.handle_shared_put(path)
+            except RequestError as error:
+                self.send_json({"error": str(error)}, error.status)
+            except (sqlite3.Error, OSError) as error:
+                print(f"Database error for shared document PUT: {error}")
+                self.send_json({"error": "Unable to save this shared document."}, 500)
+            return
         try:
             self.with_authenticated_workspace(lambda: self.handle_put(path))
         except (sqlite3.Error, OSError) as error:
@@ -3417,11 +3753,13 @@ class ResearchMateHandler(BaseHTTPRequestHandler):
 
     def handle_put(self, path: str) -> None:
         document_match = re.fullmatch(r"/api/documents/([1-9][0-9]*)", path)
+        share_match = re.fullmatch(r"/api/documents/([1-9][0-9]*)/share", path)
         reference_match = re.fullmatch(r"/api/references/([1-9][0-9]*)", path)
         questionnaire_match = re.fullmatch(r"/api/questionnaires/([1-9][0-9]*)", path)
         project_match = re.fullmatch(r"/api/projects/([1-9][0-9]*)", path)
         if (
             document_match is None
+            and share_match is None
             and reference_match is None
             and questionnaire_match is None
             and project_match is None
@@ -3430,6 +3768,25 @@ class ResearchMateHandler(BaseHTTPRequestHandler):
             return
         try:
             payload = self.read_json()
+            if share_match:
+                permission = payload.get("permission")
+                if permission not in {"view", "edit"}:
+                    raise RequestError("permission must be view or edit.")
+                document_id = int(share_match.group(1))
+                workspace_key = self.authenticated_workspace_key()
+                with database(DB_PATH) as connection:
+                    cursor = connection.execute(
+                        """
+                        UPDATE document_share_links SET permission = ?
+                        WHERE workspace_key = ? AND document_id = ?
+                        """,
+                        (permission, workspace_key, document_id),
+                    )
+                if cursor.rowcount == 0:
+                    self.send_json({"error": "This document has no active share link."}, 404)
+                    return
+                self.send_json({"permission": permission})
+                return
             if project_match:
                 title, research_area, description, status, due_date = self.validate_project(payload)
                 project_id = int(project_match.group(1))
@@ -3556,6 +3913,23 @@ class ResearchMateHandler(BaseHTTPRequestHandler):
             self.send_json({"error": "Unable to access this account's workspace."}, 500)
 
     def handle_delete(self, path: str) -> None:
+        share_match = re.fullmatch(r"/api/documents/([1-9][0-9]*)/share", path)
+        if share_match is not None:
+            document_id = int(share_match.group(1))
+            workspace_key = self.authenticated_workspace_key()
+            with database(DB_PATH) as connection:
+                cursor = connection.execute(
+                    """
+                    DELETE FROM document_share_links
+                    WHERE workspace_key = ? AND document_id = ?
+                    """,
+                    (workspace_key, document_id),
+                )
+            if cursor.rowcount == 0:
+                self.send_json({"error": "This document has no active share link."}, 404)
+                return
+            self.send_json({"deleted": True})
+            return
         for pattern, table, not_found in self.DELETE_TARGETS:
             match = re.fullmatch(pattern, path)
             if match is None:
@@ -3619,6 +3993,13 @@ class ResearchMateHandler(BaseHTTPRequestHandler):
         if not path.startswith("/api"):
             self.serve_static(path)
             return
+        if path.startswith("/api/shared-documents/"):
+            try:
+                self.handle_shared_get(path)
+            except (sqlite3.Error, OSError, ValueError) as error:
+                print(f"Database error for shared document GET: {error}")
+                self.send_json({"error": "Unable to read this shared document."}, 500)
+            return
         try:
             if path in {"/api/health", "/api/auth/me"}:
                 self.handle_get(path)
@@ -3630,6 +4011,18 @@ class ResearchMateHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = urlsplit(self.path).path
+        if path.startswith("/api/shared-documents/"):
+            try:
+                self.handle_post(path)
+            except RequestError as error:
+                self.send_json({"error": str(error)}, error.status)
+            except sqlite3.IntegrityError as error:
+                print(f"Database constraint error for shared document POST: {error}")
+                self.send_json({"error": "The comment could not be saved."}, 400)
+            except (sqlite3.Error, OSError, ValueError) as error:
+                print(f"Database error for shared document POST: {error}")
+                self.send_json({"error": "Unable to save this comment."}, 500)
+            return
         try:
             if path in {"/api/auth/register", "/api/auth/login", "/api/auth/logout"}:
                 self.handle_post(path)
@@ -3645,11 +4038,18 @@ class ResearchMateHandler(BaseHTTPRequestHandler):
             self.send_json({"error": "Unable to save account workspace data."}, 500)
 
     def log_message(self, format: str, *args: object) -> None:
-        print(f"{self.log_date_time_string()} {self.address_string()} {format % args}")
+        message = format % args
+        message = re.sub(
+            r"(/(?:api/shared-documents|share)/)[A-Za-z0-9_-]{40,60}",
+            r"\1[redacted]",
+            message,
+        )
+        print(f"{self.log_date_time_string()} {self.address_string()} {message}")
 
 
 def main() -> None:
     initialize_database()
+    initialize_user_workspaces()
     server = ThreadingHTTPServer((HOST, PORT), ResearchMateHandler)
     print(f"ResearchMate AI API running at http://{HOST}:{PORT}")
     print(f"SQLite database: {DB_PATH}")

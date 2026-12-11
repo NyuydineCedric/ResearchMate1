@@ -5,6 +5,14 @@ export const documentsApi = {
   create: (doc) => post('/api/documents', doc).then((r) => r.document),
   update: (id, doc) => put(`/api/documents/${id}`, doc).then((r) => r.document),
   remove: (id) => del(`/api/documents/${id}`),
+  shareInfo: (id) => get(`/api/documents/${id}/share`),
+  createShare: (id, permission) => post(`/api/documents/${id}/share`, { permission }),
+  updateShare: (id, permission) => put(`/api/documents/${id}/share`, { permission }),
+  revokeShare: (id) => del(`/api/documents/${id}/share`),
+  comments: (id) => get(`/api/documents/${id}/comments`).then((r) => r.comments),
+  getShared: (token) => get(`/api/shared-documents/${token}`),
+  saveShared: (token, document) => put(`/api/shared-documents/${token}`, document),
+  addSharedComment: (token, comment) => post(`/api/shared-documents/${token}/comments`, comment)
 }
 
 export const writingApi = {

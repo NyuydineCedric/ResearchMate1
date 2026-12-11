@@ -16,6 +16,7 @@ const ALLOWED_TAGS = new Set([
 const DANGEROUS_TAGS = new Set(['IFRAME', 'OBJECT', 'SCRIPT', 'STYLE', 'SVG', 'TEMPLATE', 'EMBED', 'LINK', 'META'])
 const FONT_PATTERN = new RegExp(`^(${DOCUMENT_FONTS.join('|')})$`, 'i')
 const GENERATED_IMAGE_PATTERN = /^\/api\/generated-images\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const SHARED_IMAGE_PATTERN = /^\/api\/shared-documents\/[A-Za-z0-9_-]{40,60}\/images\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 /** Allow-list sanitiser: unknown tags are unwrapped, dangerous ones removed, attributes dropped
  *  except a handful of safe inline styles and http(s)/mailto links. */
@@ -39,7 +40,7 @@ export function sanitizeHtml(value) {
         const src = node.getAttribute('src') ?? ''
         const alt = (node.getAttribute('alt') ?? '').slice(0, 500)
         Array.from(node.attributes).forEach((attribute) => node.removeAttribute(attribute.name))
-        if (GENERATED_IMAGE_PATTERN.test(src)) {
+        if (GENERATED_IMAGE_PATTERN.test(src) || SHARED_IMAGE_PATTERN.test(src)) {
           node.setAttribute('src', src)
           node.setAttribute('alt', alt)
         } else {

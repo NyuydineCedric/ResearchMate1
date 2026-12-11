@@ -20,6 +20,7 @@ import { exportDocument } from './exportDocument'
 import { pageGeometry } from './pageSetup'
 import Ribbon from './Ribbon'
 import SavedDocuments from './SavedDocuments'
+import ShareDialog from './ShareDialog'
 import { useEditorCommands } from './useEditorCommands'
 import WritingAssistantDialog from './WritingAssistantDialog'
 import './Editor.css'
@@ -58,6 +59,7 @@ export default function Editor() {
   const [aiSelection, setAiSelection] = useState('')
   const [aiSelectionHtml, setAiSelectionHtml] = useState('')
   const [exportOpen, setExportOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
 
   const setup = { pageSize: settings.pageSize, orientation: settings.orientation, margins: settings.margins }
   const geometry = useMemo(() => pageGeometry(setup), [setup.pageSize, setup.orientation, setup.margins]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -273,7 +275,7 @@ export default function Editor() {
         <header className="editor-heading">
           <div>
             <h1>Documents</h1>
-            <p>Write, format and cite in one place. Your work is saved to this computer.</p>
+            <p>Write, format and cite in one place. Your work is saved to your workspace.</p>
           </div>
           <Button icon="plus" onClick={newDocument}>New document</Button>
         </header>
@@ -298,6 +300,7 @@ export default function Editor() {
           <div className="editor-actions">
             <Button icon="assistant" onClick={openAssistant}>AI writing</Button>
             <Button icon="download" onClick={() => setExportOpen(true)}>Export</Button>
+            <Button icon="link" onClick={() => setShareOpen(true)} disabled={!currentId || dirty} title={dirty ? 'Save your changes before sharing.' : undefined}>Share</Button>
             <Button variant="primary" onClick={save} loading={saving}>Save</Button>
           </div>
         </div>
@@ -328,6 +331,7 @@ export default function Editor() {
         onAppend={appendGeneratedText} getPageCount={() => paperRef.current?.getPageCount() ?? 1}
         onSummaryDocument={createSummaryDoc} onCopy={copy} />
       <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} onExport={doExport} />
+      <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} documentId={currentId} documentTitle={title} />
       {confirmDialog}
     </div>
   )

@@ -17,7 +17,7 @@ function pageContentHtml(root) {
     .join('')
 }
 
-export default function DocumentPaper({ ref, editableRef, geometry, zoom, spellcheck, onInput, onMetrics }) {
+export default function DocumentPaper({ ref, editableRef, geometry, zoom, spellcheck, readOnly = false, onInput, onMetrics }) {
   const localRef = useRef(null)
   const el = editableRef ?? localRef
   const [pages, setPages] = useState(1)
@@ -211,10 +211,11 @@ export default function DocumentPaper({ ref, editableRef, geometry, zoom, spellc
           <div
             ref={el}
             className="paper-editable"
-            contentEditable
+            contentEditable={!readOnly}
             suppressContentEditableWarning
             role="textbox"
             aria-multiline="true"
+            aria-readonly={readOnly}
             aria-label="Document content"
             spellCheck={spellcheck}
             data-empty={empty}

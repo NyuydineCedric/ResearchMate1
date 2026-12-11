@@ -1,0 +1,15 @@
+.share-dialog .modal-body { display: flex; flex-direction: column; gap: 1rem; }
+.share-dialog-status, .share-dialog-note { color: var(--ink-2); font-size: var(--text-sm); }
+.share-dialog-error { color: var(--danger); font-size: var(--text-sm); }
+.share-link-row { display: flex; gap: 0.5rem; }
+.share-link-row .control { flex: 1; min-width: 0; }
+.share-dialog-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.share-comments { display: flex; flex-direction: column; gap: 0.65rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+.share-comments h3 { font-size: var(--text-md); }
+.share-comment { padding: 0.75rem; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.share-comment header { display: flex; justify-content: space-between; gap: 0.75rem; font-size: var(--text-sm); }
+.share-comment time { color: var(--ink-3); }
+.share-comment p { margin-top: 0.45rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .share-link-row { align-items: stretch; flex-direction: column; }
+}

@@ -120,6 +120,80 @@ class WorkspaceApiTests(unittest.TestCase):
         self.assertEqual(self.call(f"/api/assistant/conversations/{conv_id}", "DELETE")[0], 200)
         self.assertEqual(self.call(f"/api/assistant/conversations/{conv_id}")[0], 404)
 
+    def test_shared_document_view_edit_comments_and_revocation(self):
+        image_id = "123e4567-e89b-42d3-a456-426614174000"
+        status, result, _ = self.call(
+            "/api/documents", "POST", {
+                "title": "Project draft",
+                "content": f'<p>Original</p><img src="/api/generated-images/{image_id}">',
+            }
+        )
+        self.assertEqual(status, 201)
+        document = result["document"]
+        with server.database() as connection:
+            connection.execute(
+                """
+                INSERT INTO generated_images (id, mime_type, image_data, alt_text, created_at)
+                VALUES (?, 'image/png', ?, 'Test image', ?)
+                """,
+                (image_id, b"test-image", server.utc_now()),
+            )
+
+        status, result, _ = self.call(
+            f"/api/documents/{document['id']}/share", "POST", {"permission": "view"}
+        )
+        self.assertEqual(status, 201)
+        token = result["token"]
+        public_path = f"/api/shared-documents/{token}"
+        status, result, _ = self.call(public_path, authenticated=False)
+        self.assertEqual(status, 200)
+        self.assertEqual(result["permission"], "view")
+        shared_image = f"/api/shared-documents/{token}/images/{image_id}"
+        self.assertIn(shared_image, result["document"]["content"])
+        status, image_data, _ = self.call(shared_image, raw=True, authenticated=False)
+        self.assertEqual((status, image_data), (200, b"test-image"))
+
+        status, _, _ = self.call(public_path, "PUT", {
+            "title": "Changed", "content": "<p>Changed</p>",
+            "updatedAt": document["updatedAt"],
+        }, authenticated=False)
+        self.assertEqual(status, 403)
+        status, _, _ = self.call(f"{public_path}/comments", "POST", {
+            "authorName": "Teacher", "content": "Please revise this."
+        }, authenticated=False)
+        self.assertEqual(status, 403)
+
+        status, _, _ = self.call(
+            f"/api/documents/{document['id']}/share", "PUT", {"permission": "edit"}
+        )
+        self.assertEqual(status, 200)
+        status, result, _ = self.call(public_path, authenticated=False)
+        self.assertEqual(result["permission"], "edit")
+        status, result, _ = self.call(public_path, "PUT", {
+            "title": "Reviewed draft", "content": f'<p>Corrected</p><img src="{shared_image}">',
+            "updatedAt": result["document"]["updatedAt"],
+        }, authenticated=False)
+        self.assertEqual(status, 200)
+        status, _, _ = self.call(public_path, "PUT", {
+            "title": "Stale edit", "content": "<p>Stale content</p>",
+            "updatedAt": document["updatedAt"],
+        }, authenticated=False)
+        self.assertEqual(status, 409)
+        status, result, _ = self.call(f"{public_path}/comments", "POST", {
+            "authorName": "Teacher", "content": "Please revise this."
+        }, authenticated=False)
+        self.assertEqual(status, 201)
+        self.assertEqual(result["comment"]["authorName"], "Teacher")
+        status, result, _ = self.call(f"/api/documents/{document['id']}/comments")
+        self.assertEqual(result["comments"][0]["content"], "Please revise this.")
+        status, result, _ = self.call(public_path, authenticated=False)
+        self.assertEqual(result["document"]["title"], "Reviewed draft")
+        self.assertIn(shared_image, result["document"]["content"])
+        self.assertEqual(len(result["comments"]), 1)
+
+        self.assertEqual(self.call(f"/api/documents/{document['id']}/share", "DELETE")[0], 200)
+        self.assertEqual(self.call(public_path, authenticated=False)[0], 404)
+
     def test_unknown_delete_route_is_404(self):
         self.assertEqual(self.call("/api/nothing/1", "DELETE")[0], 404)
 
