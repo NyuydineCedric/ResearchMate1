@@ -145,6 +145,10 @@ class WorkspaceApiTests(unittest.TestCase):
         self.assertEqual(status, 201)
         token = result["token"]
         public_path = f"/api/shared-documents/{token}"
+        status, _, _ = self.call(
+            f"/api/documents/{document['id']}/share", "POST", {"permission": "view"}
+        )
+        self.assertEqual(status, 409)
         status, result, _ = self.call(public_path, authenticated=False)
         self.assertEqual(status, 200)
         self.assertEqual(result["permission"], "view")
@@ -172,13 +176,34 @@ class WorkspaceApiTests(unittest.TestCase):
         status, result, _ = self.call(public_path, "PUT", {
             "title": "Reviewed draft", "content": f'<p>Corrected</p><img src="{shared_image}">',
             "updatedAt": result["document"]["updatedAt"],
+            "reviewerName": "Teacher",
         }, authenticated=False)
+        self.assertEqual(status, 201)
+        change_id = result["changeRequest"]["id"]
+        status, result, _ = self.call(f"/api/documents/{document['id']}/changes")
         self.assertEqual(status, 200)
-        status, _, _ = self.call(public_path, "PUT", {
-            "title": "Stale edit", "content": "<p>Stale content</p>",
-            "updatedAt": document["updatedAt"],
+        self.assertEqual(result["changes"][0]["reviewerName"], "Teacher")
+        status, result, _ = self.call(f"/api/documents/{document['id']}/changes/{change_id}")
+        self.assertEqual(status, 200)
+        self.assertIn({"kind": "removed", "text": "Original"}, result["change"]["diff"])
+        self.assertIn({"kind": "added", "text": "Corrected"}, result["change"]["diff"])
+        status, result, _ = self.call("/api/documents")
+        self.assertEqual(result["documents"][0]["pendingChangeCount"], 1)
+        status, result, _ = self.call(public_path, authenticated=False)
+        self.assertEqual(result["document"]["title"], "Project draft")
+        self.assertEqual(
+            result["document"]["content"],
+            f'<p>Original</p><img src="/api/shared-documents/{token}/images/{image_id}">',
+        )
+        status, competing, _ = self.call(public_path, "PUT", {
+            "title": "Competing draft", "content": "<p>Alternative</p>",
+            "updatedAt": document["updatedAt"], "reviewerName": "Another reviewer",
         }, authenticated=False)
-        self.assertEqual(status, 409)
+        self.assertEqual(status, 201)
+        competing_id = competing["changeRequest"]["id"]
+        status, result, _ = self.call("/api/documents")
+        self.assertEqual(result["documents"][0]["pendingChangeCount"], 2)
+
         status, result, _ = self.call(f"{public_path}/comments", "POST", {
             "authorName": "Teacher", "content": "Please revise this."
         }, authenticated=False)
@@ -187,12 +212,94 @@ class WorkspaceApiTests(unittest.TestCase):
         status, result, _ = self.call(f"/api/documents/{document['id']}/comments")
         self.assertEqual(result["comments"][0]["content"], "Please revise this.")
         status, result, _ = self.call(public_path, authenticated=False)
-        self.assertEqual(result["document"]["title"], "Reviewed draft")
+        self.assertEqual(result["document"]["title"], "Project draft")
         self.assertIn(shared_image, result["document"]["content"])
         self.assertEqual(len(result["comments"]), 1)
+        status, result, _ = self.call(
+            f"/api/documents/{document['id']}/changes/{change_id}",
+            "POST",
+            {"decision": "accept"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["document"]["title"], "Reviewed draft")
+        status, result, _ = self.call(public_path, authenticated=False)
+        self.assertEqual(result["document"]["title"], "Reviewed draft")
+        self.assertIn(f"/api/shared-documents/{token}/images/{image_id}", result["document"]["content"])
+        status, result, _ = self.call("/api/documents")
+        self.assertEqual(result["documents"][0]["title"], "Reviewed draft")
+        self.assertEqual(result["documents"][0]["pendingChangeCount"], 1)
+        status, _, _ = self.call(
+            f"/api/documents/{document['id']}/changes/{competing_id}",
+            "POST",
+            {"decision": "accept"},
+        )
+        self.assertEqual(status, 409)
+        status, result, _ = self.call(
+            f"/api/documents/{document['id']}/changes/{competing_id}"
+        )
+        self.assertTrue(result["change"]["stale"])
+        status, _, _ = self.call(
+            f"/api/documents/{document['id']}/changes/{competing_id}",
+            "POST",
+            {"decision": "reject"},
+        )
+        self.assertEqual(status, 200)
+        status, result, _ = self.call("/api/documents")
+        self.assertEqual(result["documents"][0]["pendingChangeCount"], 0)
+
+        status, current_document, _ = self.call(public_path, authenticated=False)
+        self.assertEqual(status, 200)
+        status, _, _ = self.call(public_path, "PUT", {
+            "title": "Stale request", "content": "<p>Stale content</p>",
+            "updatedAt": document["updatedAt"], "reviewerName": "Teacher",
+        }, authenticated=False)
+        self.assertEqual(status, 409)
+
+        current_updated_at = current_document["document"]["updatedAt"]
+        status, result, _ = self.call(public_path, "PUT", {
+            "title": "Rejected draft", "content": "<p>Do not use</p>",
+            "updatedAt": current_updated_at, "reviewerName": "Teacher",
+        }, authenticated=False)
+        self.assertEqual(status, 201)
+        rejected_id = result["changeRequest"]["id"]
+        status, result, _ = self.call(
+            f"/api/documents/{document['id']}/changes/{rejected_id}",
+            "POST",
+            {"decision": "reject"},
+        )
+        self.assertEqual(status, 200)
+        status, result, _ = self.call(public_path, authenticated=False)
+        self.assertEqual(result["document"]["title"], "Reviewed draft")
+        self.assertNotIn("Do not use", result["document"]["content"])
+
+        status, result, _ = self.call(public_path, authenticated=False)
+        self.assertEqual(status, 200)
+        status, result, _ = self.call(public_path, "PUT", {
+            "title": "Second correction", "content": "<p>Another update</p>",
+            "updatedAt": result["document"]["updatedAt"], "reviewerName": "Teacher",
+        }, authenticated=False)
+        self.assertEqual(status, 201)
+        second_change_id = result["changeRequest"]["id"]
+        status, result, _ = self.call(
+            f"/api/documents/{document['id']}/changes/{second_change_id}",
+            "POST",
+            {"decision": "accept"},
+        )
+        self.assertEqual(status, 200)
+        status, result, _ = self.call(public_path, authenticated=False)
+        self.assertEqual(status, 200)
+        self.assertEqual(result["document"]["title"], "Second correction")
 
         self.assertEqual(self.call(f"/api/documents/{document['id']}/share", "DELETE")[0], 200)
         self.assertEqual(self.call(public_path, authenticated=False)[0], 404)
+        status, replacement, _ = self.call(
+            f"/api/documents/{document['id']}/share", "POST", {"permission": "edit"}
+        )
+        self.assertEqual(status, 201)
+        replacement_path = f"/api/shared-documents/{replacement['token']}"
+        self.assertNotEqual(replacement['token'], token)
+        self.assertEqual(self.call(public_path, authenticated=False)[0], 404)
+        self.assertEqual(self.call(replacement_path, authenticated=False)[0], 200)
 
     def test_unknown_delete_route_is_404(self):
         self.assertEqual(self.call("/api/nothing/1", "DELETE")[0], 404)

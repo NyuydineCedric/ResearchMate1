@@ -23,8 +23,11 @@ export default function SharedDocument() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [refreshError, setRefreshError] = useState('')
+  const [notice, setNotice] = useState('')
   const [conflict, setConflict] = useState(false)
-  const [authorName, setAuthorName] = useState('')
+  const [reviewerName, setReviewerName] = useState('')
+  const [reviewSubmitted, setReviewSubmitted] = useState(false)
   const [commentText, setCommentText] = useState('')
   const [commenting, setCommenting] = useState(false)
   const [commentError, setCommentError] = useState('')
@@ -36,6 +39,8 @@ export default function SharedDocument() {
   const loadDocument = useCallback(async () => {
     setLoading(true)
     setError('')
+    setRefreshError('')
+    setNotice('')
     setConflict(false)
     try {
       const result = await documentsApi.getShared(token)
@@ -45,6 +50,7 @@ export default function SharedDocument() {
       setPermission(result.permission)
       setComments(result.comments ?? [])
       setDirty(false)
+      setReviewSubmitted(false)
     } catch (cause) {
       setError(cause.message)
     } finally {
@@ -54,19 +60,66 @@ export default function SharedDocument() {
 
   useEffect(() => { loadDocument() }, [loadDocument])
 
+  useEffect(() => {
+    if (!document || !token) return undefined
+    let active = true
+    const timer = window.setInterval(async () => {
+      try {
+        const latest = await documentsApi.getShared(token)
+        if (!active) return
+        setRefreshError('')
+        setPermission(latest.permission)
+        setComments(latest.comments ?? [])
+        if (latest.document.updatedAt === document.updatedAt) return
+        if (dirty || saving) {
+          setConflict(true)
+          setNotice('The owner updated the document while you were editing. Your changes are safe; reload the latest version before submitting.')
+          return
+        }
+        paperRef.current?.setHtml(fromStoredContent(latest.document.content))
+        setDocument(latest.document)
+        setTitle(latest.document.title)
+        setDirty(false)
+        setReviewSubmitted(false)
+        setConflict(false)
+        setError('')
+        setNotice('The owner updated the document. The latest version is ready for your next correction.')
+      } catch (cause) {
+        if (!active) return
+        setRefreshError(cause.message)
+        if (cause.status === 404) {
+          setDocument(null)
+          setError(cause.message)
+        }
+      }
+    }, 10000)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [document, dirty, saving, token])
+
   const save = async () => {
     if (!document || !dirty || saving) return
+    if (!reviewerName.trim()) {
+      setError('Enter your name so the owner can identify your change request.')
+      return
+    }
     setSaving(true)
     setError('')
+    setNotice('')
     setConflict(false)
     try {
       const result = await documentsApi.saveShared(token, {
         title: title.trim(),
         content: toStoredContent(paperRef.current?.getHtml() ?? ''),
         updatedAt: document.updatedAt,
+        reviewerName: reviewerName.trim(),
       })
-      setDocument((current) => ({ ...current, title: title.trim(), updatedAt: result.updatedAt }))
       setDirty(false)
+      setReviewSubmitted(true)
+      setRefreshError('')
+      setNotice(`Your changes were sent to the owner for review (request #${result.changeRequest.id}).`)
     } catch (cause) {
       setError(cause.message)
       setConflict(cause.status === 409)
@@ -75,13 +128,19 @@ export default function SharedDocument() {
     }
   }
 
+  const markDirty = () => {
+    setDirty(true)
+    setReviewSubmitted(false)
+    setNotice('')
+  }
+
   const addComment = async (event) => {
     event.preventDefault()
     setCommentError('')
     setCommenting(true)
     try {
       const result = await documentsApi.addSharedComment(token, {
-        authorName: authorName.trim(),
+        authorName: reviewerName.trim(),
         content: commentText.trim(),
       })
       setComments((current) => [...current, result.comment])
@@ -119,16 +178,38 @@ export default function SharedDocument() {
                 aria-label="Document title"
                 maxLength={200}
                 value={title}
-                onChange={(event) => { setTitle(event.target.value); setDirty(true) }}
+                onChange={(event) => { setTitle(event.target.value); markDirty() }}
               />
             ) : <h1 className="shared-title-readonly">{title}</h1>}
             <div className="shared-document-actions">
-              <span className="shared-save-status" role="status">{dirty ? 'Unsaved changes' : 'All changes saved'}</span>
-              {canEdit && <Button variant="primary" onClick={save} loading={saving} disabled={!dirty}>Save changes</Button>}
+              <span className="shared-save-status" role="status">
+                {!canEdit ? 'View only' : dirty ? 'Unsaved changes' : reviewSubmitted ? 'Awaiting owner review' : 'Original document unchanged'}
+              </span>
+              {canEdit && (
+                <Button variant="primary" onClick={save} loading={saving} disabled={!dirty || !reviewerName.trim()}>
+                  Submit for review
+                </Button>
+              )}
             </div>
           </section>
 
+          {canEdit && (
+            <section className="shared-reviewer-identity">
+              <TextField
+                label="Your name"
+                hint="The document owner will see this name on your change requests and comments."
+                autoComplete="name"
+                maxLength={80}
+                required
+                value={reviewerName}
+                onChange={(event) => setReviewerName(event.target.value)}
+              />
+            </section>
+          )}
+
           {error && <p className="shared-error" role="alert">{error}</p>}
+          {refreshError && <p className="shared-error" role="alert">Could not check for document updates: {refreshError}</p>}
+          {notice && <p className="shared-notice" role="status">{notice}</p>}
           {conflict && <Button onClick={loadDocument} loading={loading}>Reload latest version</Button>}
 
           <section className="shared-paper-card" aria-label="Shared document">
@@ -139,7 +220,7 @@ export default function SharedDocument() {
               zoom={1}
               spellcheck
               readOnly={!canEdit}
-              onInput={() => setDirty(true)}
+              onInput={markDirty}
             />
           </section>
 
@@ -147,14 +228,6 @@ export default function SharedDocument() {
             <section className="shared-review" aria-labelledby="shared-review-title">
               <h2 id="shared-review-title">Review comments</h2>
               <form className="shared-comment-form" onSubmit={addComment}>
-                <TextField
-                  label="Your name"
-                  autoComplete="name"
-                  maxLength={80}
-                  required
-                  value={authorName}
-                  onChange={(event) => setAuthorName(event.target.value)}
-                />
                 <TextareaField
                   label="Comment"
                   maxLength={5000}
@@ -164,7 +237,9 @@ export default function SharedDocument() {
                   onChange={(event) => setCommentText(event.target.value)}
                 />
                 {commentError && <p className="shared-error" role="alert">{commentError}</p>}
-                <Button type="submit" variant="primary" icon="send" loading={commenting}>Add comment</Button>
+                <Button type="submit" variant="primary" icon="send" loading={commenting} disabled={!reviewerName.trim()}>
+                  Add comment
+                </Button>
               </form>
 
               <div className="shared-comment-list">
@@ -176,6 +251,16 @@ export default function SharedDocument() {
                 )) : <p className="shared-no-comments">No comments yet. Add the first review note above.</p>}
               </div>
             </section>
+          )}
+          {canEdit && reviewSubmitted && (
+            <p className="shared-view-note" role="status">
+              Your submitted changes are awaiting the owner’s approval. They will not replace the original until accepted.
+            </p>
+          )}
+          {canEdit && (
+            <p className="shared-view-note">
+              Saving submits your edits as a review request; the owner must accept them before they change the document.
+            </p>
           )}
           {!canEdit && <p className="shared-view-note">You can view this document, but this link does not allow editing or comments.</p>}
         </>

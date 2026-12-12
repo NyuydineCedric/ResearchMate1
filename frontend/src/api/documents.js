@@ -10,6 +10,10 @@ export const documentsApi = {
   updateShare: (id, permission) => put(`/api/documents/${id}/share`, { permission }),
   revokeShare: (id) => del(`/api/documents/${id}/share`),
   comments: (id) => get(`/api/documents/${id}/comments`).then((r) => r.comments),
+  changes: (id) => get(`/api/documents/${id}/changes`).then((r) => r.changes),
+  change: (id, changeId) => get(`/api/documents/${id}/changes/${changeId}`).then((r) => r.change),
+  reviewChange: (id, changeId, decision) =>
+    post(`/api/documents/${id}/changes/${changeId}`, { decision }),
   getShared: (token) => get(`/api/shared-documents/${token}`),
   saveShared: (token, document) => put(`/api/shared-documents/${token}`, document),
   addSharedComment: (token, comment) => post(`/api/shared-documents/${token}/comments`, comment)

@@ -4,6 +4,7 @@ import csv
 import base64
 import binascii
 import contextvars
+import difflib
 import hashlib
 import hmac
 import html
@@ -82,6 +83,49 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def document_text_lines(content: str) -> list[str]:
+    content = re.sub(r"^researchmate-rich-text-v1\n", "", content)
+    content = re.sub(r"<br\s*/?>", "\n", content, flags=re.IGNORECASE)
+    content = re.sub(
+        r"</(?:p|div|h[1-6]|li|blockquote|pre|tr|hr|figcaption)\s*>",
+        "\n",
+        content,
+        flags=re.IGNORECASE,
+    )
+    text = html.unescape(re.sub(r"<[^>]*>", "", content))
+    return text.replace("\r\n", "\n").replace("\r", "\n").splitlines()
+
+
+def document_change_diff(original: str, proposed: str) -> list[dict[str, str]]:
+    original_lines = document_text_lines(original)
+    proposed_lines = document_text_lines(proposed)
+    shortened = len(original_lines) > 5_000 or len(proposed_lines) > 5_000
+    original_lines = original_lines[:5_000]
+    proposed_lines = proposed_lines[:5_000]
+    matcher = difflib.SequenceMatcher(
+        a=original_lines, b=proposed_lines, autojunk=True
+    )
+    changes: list[dict[str, str]] = []
+    for operation, original_start, original_end, proposed_start, proposed_end in matcher.get_opcodes():
+        if operation in {"equal", "replace", "delete"}:
+            changes.extend(
+                {"kind": "removed" if operation != "equal" else "unchanged", "text": line}
+                for line in original_lines[original_start:original_end]
+            )
+        if operation in {"replace", "insert"}:
+            changes.extend(
+                {"kind": "added", "text": line}
+                for line in proposed_lines[proposed_start:proposed_end]
+            )
+        if len(changes) >= 10_000:
+            changes = changes[:10_000]
+            changes.append({"kind": "notice", "text": "The comparison was shortened."})
+            break
+    if shortened:
+        changes.append({"kind": "notice", "text": "The comparison was shortened."})
+    return changes
+
+
 def connect(path: Path | None = None) -> sqlite3.Connection:
     selected_path = path or ACTIVE_WORKSPACE_DATABASE.get() or DB_PATH
     connection = sqlite3.connect(selected_path, timeout=10)
@@ -144,6 +188,22 @@ def initialize_database(path: Path | None = None) -> None:
                 author_name TEXT NOT NULL,
                 content TEXT NOT NULL,
                 created_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS document_change_requests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+                reviewer_name TEXT NOT NULL,
+                title TEXT NOT NULL,
+                content TEXT NOT NULL,
+                base_updated_at TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'accepted', 'rejected')),
+                created_at TEXT NOT NULL,
+                reviewed_at TEXT
             )
             """
         )
@@ -248,6 +308,12 @@ def initialize_database(path: Path | None = None) -> None:
         )
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_documents_updated_at ON documents(updated_at)"
+        )
+        connection.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_document_change_requests_document
+            ON document_change_requests(document_id, status, created_at)
+            """
         )
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_datasets_created_at ON datasets(created_at)"
@@ -2369,7 +2435,12 @@ def read_documents(limit: int = 10) -> list[dict[str, object]]:
                    documents.project_id AS projectId,
                    projects.title AS projectTitle,
                    documents.created_at AS createdAt,
-                   documents.updated_at AS updatedAt
+                   documents.updated_at AS updatedAt,
+                   (
+                       SELECT COUNT(*) FROM document_change_requests
+                       WHERE document_change_requests.document_id = documents.id
+                         AND document_change_requests.status = 'pending'
+                   ) AS pendingChangeCount
             FROM documents
             LEFT JOIN projects ON projects.id = documents.project_id
             ORDER BY documents.updated_at DESC
@@ -2767,6 +2838,55 @@ class ResearchMateHandler(BaseHTTPRequestHandler):
                 self.send_json({"error": "Research document not found."}, 404)
                 return
             self.send_json({"comments": [dict(comment) for comment in comments]})
+        elif re.fullmatch(r"/api/documents/[1-9][0-9]*/changes", path):
+            document_id = int(path.split("/")[-2])
+            with database() as connection:
+                document = connection.execute(
+                    "SELECT updated_at FROM documents WHERE id = ?", (document_id,)
+                ).fetchone()
+                if document is None:
+                    self.send_json({"error": "Research document not found."}, 404)
+                    return
+                rows = connection.execute(
+                    """
+                    SELECT id, reviewer_name AS reviewerName, title, status,
+                           base_updated_at AS baseUpdatedAt, created_at AS createdAt
+                    FROM document_change_requests
+                    WHERE document_id = ?
+                    ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id DESC
+                    LIMIT 100
+                    """,
+                    (document_id,),
+                ).fetchall()
+            changes = [
+                {**dict(row), "stale": row["baseUpdatedAt"] != document["updated_at"]}
+                for row in rows
+            ]
+            self.send_json({"changes": changes})
+        elif re.fullmatch(r"/api/documents/[1-9][0-9]*/changes/[1-9][0-9]*", path):
+            parts = path.split("/")
+            document_id, change_id = int(parts[-3]), int(parts[-1])
+            with database() as connection:
+                document = connection.execute(
+                    "SELECT title, content, updated_at FROM documents WHERE id = ?",
+                    (document_id,),
+                ).fetchone()
+                change = connection.execute(
+                    """
+                    SELECT id, reviewer_name AS reviewerName, title, content, status,
+                           base_updated_at AS baseUpdatedAt, created_at AS createdAt
+                    FROM document_change_requests
+                    WHERE id = ? AND document_id = ?
+                    """,
+                    (change_id, document_id),
+                ).fetchone()
+            if document is None or change is None:
+                self.send_json({"error": "Change request not found."}, 404)
+                return
+            result = dict(change)
+            result["stale"] = change["baseUpdatedAt"] != document["updated_at"]
+            result["diff"] = document_change_diff(document["content"], change["content"])
+            self.send_json({"change": result})
         elif re.fullmatch(
             r"/api/generated-images/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
             path,
@@ -2911,6 +3031,9 @@ class ResearchMateHandler(BaseHTTPRequestHandler):
         expected_updated_at = payload.get("updatedAt")
         if not isinstance(expected_updated_at, str) or not expected_updated_at:
             raise RequestError("updatedAt is required to save this document.")
+        reviewer_name = self.validate_text(
+            payload, "reviewerName", required=True, max_length=80
+        )
         workspace_path = workspace_database_path(str(link["workspace_key"]))
         with database(workspace_path) as connection:
             row = connection.execute(
@@ -2925,15 +3048,30 @@ class ResearchMateHandler(BaseHTTPRequestHandler):
                     "error": "This document changed after you opened it. Reload it before saving to avoid overwriting newer edits."
                 }, 409)
                 return
-            updated_at = utc_now()
-            connection.execute(
+            created_at = utc_now()
+            cursor = connection.execute(
                 """
-                UPDATE documents SET title = ?, content = ?, updated_at = ?
-                WHERE id = ?
+                INSERT INTO document_change_requests
+                    (document_id, reviewer_name, title, content, base_updated_at, status, created_at)
+                VALUES (?, ?, ?, ?, ?, 'pending', ?)
                 """,
-                (title, content, updated_at, link["document_id"]),
+                (
+                    link["document_id"],
+                    reviewer_name,
+                    title,
+                    content,
+                    expected_updated_at,
+                    created_at,
+                ),
             )
-        self.send_json({"updatedAt": updated_at})
+        self.send_json({
+            "changeRequest": {
+                "id": cursor.lastrowid,
+                "reviewerName": reviewer_name,
+                "createdAt": created_at,
+                "status": "pending",
+            }
+        }, 201)
 
     def handle_post(self, path: str) -> None:
         if path == "/api/auth/register":
@@ -2944,6 +3082,75 @@ class ResearchMateHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/auth/logout":
             self.handle_logout()
+            return
+        change_match = re.fullmatch(
+            r"/api/documents/([1-9][0-9]*)/changes/([1-9][0-9]*)", path
+        )
+        if change_match is not None:
+            payload = self.read_json()
+            decision = payload.get("decision")
+            if decision not in {"accept", "reject"}:
+                raise RequestError("decision must be accept or reject.")
+            document_id, change_id = (int(value) for value in change_match.groups())
+            with database() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                document = connection.execute(
+                    "SELECT updated_at FROM documents WHERE id = ?", (document_id,)
+                ).fetchone()
+                change = connection.execute(
+                    """
+                    SELECT title, content, base_updated_at AS baseUpdatedAt, status
+                    FROM document_change_requests
+                    WHERE id = ? AND document_id = ?
+                    """,
+                    (change_id, document_id),
+                ).fetchone()
+                if document is None or change is None:
+                    self.send_json({"error": "Change request not found."}, 404)
+                    return
+                if change["status"] != "pending":
+                    self.send_json({"error": "This change request has already been reviewed."}, 409)
+                    return
+                if decision == "accept":
+                    if change["baseUpdatedAt"] != document["updated_at"]:
+                        self.send_json({
+                            "error": "This request is based on an older document version. Ask the reviewer to reload and submit their changes again."
+                        }, 409)
+                        return
+                    updated_at = utc_now()
+                    connection.execute(
+                        """
+                        UPDATE documents SET title = ?, content = ?, updated_at = ?
+                        WHERE id = ?
+                        """,
+                        (change["title"], change["content"], updated_at, document_id),
+                    )
+                    accepted_document = connection.execute(
+                        """
+                        SELECT title, content, updated_at AS updatedAt
+                        FROM documents WHERE id = ?
+                        """,
+                        (document_id,),
+                    ).fetchone()
+                else:
+                    updated_at = document["updated_at"]
+                    accepted_document = None
+                connection.execute(
+                    """
+                    UPDATE document_change_requests
+                    SET status = ?, reviewed_at = ?
+                    WHERE id = ? AND status = 'pending'
+                    """,
+                    (
+                        "accepted" if decision == "accept" else "rejected",
+                        utc_now(),
+                        change_id,
+                    ),
+                )
+            result = {"decision": decision, "updatedAt": updated_at}
+            if accepted_document is not None:
+                result["document"] = dict(accepted_document)
+            self.send_json(result)
             return
         share_match = re.fullmatch(r"/api/documents/([1-9][0-9]*)/share", path)
         if share_match is not None:
@@ -2962,13 +3169,19 @@ class ResearchMateHandler(BaseHTTPRequestHandler):
                 return
             token = secrets.token_urlsafe(32)
             with database(DB_PATH) as connection:
-                connection.execute(
+                connection.execute("BEGIN IMMEDIATE")
+                existing = connection.execute(
                     """
-                    DELETE FROM document_share_links
+                    SELECT 1 FROM document_share_links
                     WHERE workspace_key = ? AND document_id = ?
                     """,
                     (workspace_key, document_id),
-                )
+                ).fetchone()
+                if existing is not None:
+                    self.send_json({
+                        "error": "A share link is already active. Revoke it before creating a replacement."
+                    }, 409)
+                    return
                 connection.execute(
                     """
                     INSERT INTO document_share_links

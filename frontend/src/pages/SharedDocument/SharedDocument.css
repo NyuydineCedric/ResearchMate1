@@ -26,6 +26,7 @@
 .shared-no-comments, .shared-view-note, .shared-message { color: var(--ink-2); }
 .shared-view-note { margin: 1rem 0; font-size: var(--text-sm); }
 .shared-error { color: var(--danger); font-size: var(--text-sm); }
+.shared-notice { color: var(--ink-2); font-size: var(--text-sm); }
 .shared-unavailable { max-width: 38rem; margin: 5rem auto; padding: 2rem; text-align: center; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
 .shared-unavailable p { margin-top: 0.75rem; color: var(--ink-2); }
 .shared-footer { padding-top: 2rem; color: var(--ink-3); font-size: var(--text-xs); text-align: center; }

@@ -21,7 +21,10 @@ export default function ShareDialog({ open, onClose, documentId, documentTitle }
     setLoading(true)
     setError('')
     setToken('')
-    Promise.all([documentsApi.shareInfo(documentId), documentsApi.comments(documentId)])
+    Promise.all([
+      documentsApi.shareInfo(documentId),
+      documentsApi.comments(documentId),
+    ])
       .then(([share, nextComments]) => {
         if (!active) return
         setAccess(share)
@@ -35,6 +38,25 @@ export default function ShareDialog({ open, onClose, documentId, documentTitle }
         if (active) setLoading(false)
       })
     return () => { active = false }
+  }, [open, documentId])
+
+  useEffect(() => {
+    if (!open || !documentId) return undefined
+    let active = true
+    const refreshReviews = async () => {
+      try {
+        const nextComments = await documentsApi.comments(documentId)
+        if (!active) return
+        setComments(nextComments)
+      } catch (cause) {
+        if (active) setError(cause.message)
+      }
+    }
+    const timer = window.setInterval(refreshReviews, 10000)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
   }, [open, documentId])
 
   const createLink = async () => {
@@ -133,16 +155,16 @@ export default function ShareDialog({ open, onClose, documentId, documentTitle }
             {access.enabled && permission !== access.permission && (
               <Button onClick={updateAccess} loading={working}>Update access</Button>
             )}
-            <Button variant="primary" onClick={createLink} loading={working}>
-              {access.enabled ? 'Create new link' : 'Create link'}
-            </Button>
+            {!access.enabled && (
+              <Button variant="primary" onClick={createLink} loading={working}>Create link</Button>
+            )}
             {access.enabled && (
               <Button variant="danger" onClick={revokeLink} loading={working}>Revoke link</Button>
             )}
           </div>
 
           {access.enabled && !token && (
-            <p className="share-dialog-note">For security, an existing link is not shown again here. Create a new link to copy it; this will replace the previous link.</p>
+            <p className="share-dialog-note">The existing link remains active, but is not shown again here. Revoke it before creating a replacement link.</p>
           )}
 
           <section className="share-comments" aria-labelledby="share-comments-title">

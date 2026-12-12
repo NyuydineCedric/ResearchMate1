@@ -19,6 +19,7 @@ import ExportDialog from './ExportDialog'
 import { exportDocument } from './exportDocument'
 import { pageGeometry } from './pageSetup'
 import Ribbon from './Ribbon'
+import DocumentReview from './DocumentReview'
 import SavedDocuments from './SavedDocuments'
 import ShareDialog from './ShareDialog'
 import { useEditorCommands } from './useEditorCommands'
@@ -42,11 +43,14 @@ export default function Editor() {
   const paperRef = useRef(null)
   const editableRef = useRef(null)
   const titleRef = useRef(null)
+  const wasReviewOpenRef = useRef(false)
 
   const [title, setTitle] = useState('')
   const [projectId, setProjectId] = useState(null)
   const [currentId, setCurrentId] = useState(null)
   const currentIdRef = useRef(null)
+  const [reviewAfterLoadId, setReviewAfterLoadId] = useState(null)
+  const [reviewOpen, setReviewOpen] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [revision, setRevision] = useState(0)
   const [saving, setSaving] = useState(false)
@@ -67,6 +71,11 @@ export default function Editor() {
   useDocumentTitle(title ? `${title} · Documents` : 'Documents')
   useBeforeUnload(dirty)
 
+  useEffect(() => {
+    const timer = window.setInterval(() => docs.reload({ silent: true }), 10000)
+    return () => window.clearInterval(timer)
+  }, [docs.reload])
+
   const markDirty = useCallback(() => { setDirty(true); setRevision((r) => r + 1) }, [])
   const onMetrics = useCallback((patch) => setMetrics((m) => ({ ...m, ...patch })), [])
   const cmd = useEditorCommands(editableRef, { onChange: markDirty })
@@ -82,6 +91,7 @@ export default function Editor() {
     setSavedAt(doc.updatedAt)
     setDirty(false)
     setRecovery(null)
+    setReviewOpen(false)
   }, [])
 
   const resetToBlank = useCallback(() => {
@@ -93,6 +103,7 @@ export default function Editor() {
     setSavedAt(null)
     setDirty(false)
     setRecovery(null)
+    setReviewOpen(false)
   }, [])
 
   useEffect(() => {
@@ -103,6 +114,29 @@ export default function Editor() {
     if (found) loadDocument(found)
     else { toast.error('That document no longer exists.'); navigate('/editor', { replace: true }) }
   }, [documentId, docs.loading, loadDocument, navigate, toast])
+
+  useEffect(() => {
+    if (!currentId || dirty) return
+    const latest = docs.data.find((doc) => doc.id === currentId)
+    if (latest && latest.updatedAt !== savedAt) loadDocument(latest)
+  }, [currentId, dirty, docs.data, loadDocument, savedAt])
+
+  useEffect(() => {
+    if (!reviewAfterLoadId || currentId !== reviewAfterLoadId || docs.loading) return
+    setReviewOpen(true)
+    setReviewAfterLoadId(null)
+  }, [currentId, docs.loading, reviewAfterLoadId])
+
+  useEffect(() => {
+    if (reviewOpen) {
+      wasReviewOpenRef.current = true
+      return
+    }
+    if (!wasReviewOpenRef.current || !currentId) return
+    wasReviewOpenRef.current = false
+    const doc = docs.data.find((item) => item.id === currentId)
+    if (doc) paperRef.current?.setHtml(fromStoredContent(doc.content))
+  }, [currentId, docs.data, reviewOpen])
 
   // Offer to restore a recovery copy left by a closed tab or crash.
   useEffect(() => {
@@ -176,6 +210,7 @@ export default function Editor() {
   const newDocument = async () => {
     if (!(await discardOk())) return
     removeStorage(DRAFT_KEY)
+    setReviewOpen(false)
     resetToBlank()
     navigate('/editor')
     paperRef.current?.focus()
@@ -184,6 +219,20 @@ export default function Editor() {
   const openDocument = async (id) => {
     if (id === currentId || !(await discardOk())) return
     removeStorage(DRAFT_KEY)
+    setReviewOpen(false)
+    navigate(`/editor/${id}`)
+  }
+
+  const reviewDocument = async (id) => {
+    if (!(await discardOk())) return
+    removeStorage(DRAFT_KEY)
+    if (id === currentId) {
+      const doc = docs.data.find((item) => item.id === id)
+      if (doc) loadDocument(doc)
+      setReviewOpen(true)
+      return
+    }
+    setReviewAfterLoadId(id)
     navigate(`/editor/${id}`)
   }
 
@@ -293,35 +342,59 @@ export default function Editor() {
       <section className="editor-card" aria-label="Document editor">
         <div className="editor-titlebar">
           <input ref={titleRef} className="editor-title" aria-label="Document title" placeholder="Untitled document" maxLength={200}
+            readOnly={reviewOpen}
             value={title} onChange={(e) => { setTitle(e.target.value); setDirty(true); setRevision((r) => r + 1) }} />
-          {!focusMode && <ProjectSelect label="" value={projectId} className="editor-project" aria-label="Research project" emptyLabel="No project"
+          {!focusMode && !reviewOpen && <ProjectSelect label="" value={projectId} className="editor-project" aria-label="Research project" emptyLabel="No project"
             onChange={(id) => { setProjectId(id); setDirty(true) }} />}
           <span className={`editor-status-text${dirty ? ' is-dirty' : ''}`} role="status">{status}</span>
-          <div className="editor-actions">
+          {!reviewOpen && <div className="editor-actions">
             <Button icon="assistant" onClick={openAssistant}>AI writing</Button>
             <Button icon="download" onClick={() => setExportOpen(true)}>Export</Button>
             <Button icon="link" onClick={() => setShareOpen(true)} disabled={!currentId || dirty} title={dirty ? 'Save your changes before sharing.' : undefined}>Share</Button>
             <Button variant="primary" onClick={save} loading={saving}>Save</Button>
-          </div>
+          </div>}
         </div>
 
-        {!focusMode && (
+        {!focusMode && !reviewOpen && (
           <Ribbon cmd={cmd} setup={setup} onSetup={update} references={refs.data} spellcheck={settings.spellcheck}
             onSpellcheck={(spellcheck) => update({ spellcheck })} zoom={zoom} onZoom={setZoom} focusMode={focusMode}
             onFocusMode={setFocusMode} words={metrics.words} chars={metrics.chars} />
         )}
 
-        <DocumentPaper ref={paperRef} editableRef={editableRef} geometry={geometry} zoom={zoom} spellcheck={settings.spellcheck}
-          onInput={markDirty} onMetrics={onMetrics} />
+        {reviewOpen && currentId ? (
+          <DocumentReview
+            document={docs.data.find((doc) => doc.id === currentId)}
+            onClose={() => setReviewOpen(false)}
+            onAccepted={(accepted) => {
+              setTitle(accepted.title)
+              setSavedAt(accepted.updatedAt)
+              setDirty(false)
+              setRevision((value) => value + 1)
+              docs.setData((list) => list.map((item) => item.id === currentId ? { ...item, ...accepted } : item))
+            }}
+          />
+        ) : (
+          <>
+            <DocumentPaper ref={paperRef} editableRef={editableRef} geometry={geometry} zoom={zoom} spellcheck={settings.spellcheck}
+              onInput={markDirty} onMetrics={onMetrics} />
 
-        <EditorStatusBar words={metrics.words} chars={metrics.chars} pages={metrics.pages} caretPage={cmd.caretPage}
-          pageLabel={geometry.label} orientation={geometry.landscape ? 'Landscape' : 'Portrait'} />
+            <EditorStatusBar words={metrics.words} chars={metrics.chars} pages={metrics.pages} caretPage={cmd.caretPage}
+              pageLabel={geometry.label} orientation={geometry.landscape ? 'Landscape' : 'Portrait'} />
+          </>
+        )}
       </section>
 
       {focusMode && <Button className="editor-exit-focus" icon="minimize" onClick={() => setFocusMode(false)}>Exit focus mode</Button>}
 
       {!focusMode && (
-        <SavedDocuments documents={docs.data} loading={docs.loading} activeId={currentId} onOpen={openDocument} onDelete={deleteDocument} />
+        <SavedDocuments
+          documents={docs.data}
+          loading={docs.loading}
+          activeId={currentId}
+          onOpen={openDocument}
+          onReview={reviewDocument}
+          onDelete={deleteDocument}
+        />
       )}
 
       <WritingAssistantDialog open={aiOpen} onClose={() => setAiOpen(false)} selection={aiSelection}
@@ -331,7 +404,12 @@ export default function Editor() {
         onAppend={appendGeneratedText} getPageCount={() => paperRef.current?.getPageCount() ?? 1}
         onSummaryDocument={createSummaryDoc} onCopy={copy} />
       <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} onExport={doExport} />
-      <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} documentId={currentId} documentTitle={title} />
+      <ShareDialog
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        documentId={currentId}
+        documentTitle={title}
+      />
       {confirmDialog}
     </div>
   )

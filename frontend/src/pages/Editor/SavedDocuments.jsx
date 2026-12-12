@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { IconButton } from '../../components/ui/Button/Button'
+import Button, { IconButton } from '../../components/ui/Button/Button'
 import EmptyState from '../../components/ui/EmptyState/EmptyState'
 import { Input } from '../../components/ui/Field/Field'
 import Icon from '../../components/ui/Icon/Icon'
@@ -8,7 +8,7 @@ import { Skeleton } from '../../components/ui/Spinner/Spinner'
 import { relativeTime } from '../../utils/format'
 import './SavedDocuments.css'
 
-export default function SavedDocuments({ documents, loading, activeId, onOpen, onDelete }) {
+export default function SavedDocuments({ documents, loading, activeId, onOpen, onReview, onDelete }) {
   const [query, setQuery] = useState('')
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -39,6 +39,17 @@ export default function SavedDocuments({ documents, loading, activeId, onOpen, o
                 <span className="saved-project">{doc.projectTitle ?? 'No project'}</span>
                 <span className="saved-time">{relativeTime(doc.updatedAt)}</span>
               </button>
+              {doc.pendingChangeCount > 0 && (
+                <Button
+                  size="sm"
+                  icon="chat"
+                  className="saved-review-btn"
+                  onClick={() => onReview(doc.id)}
+                  aria-label={`Review ${doc.pendingChangeCount} pending correction${doc.pendingChangeCount === 1 ? '' : 's'} for ${doc.title}`}
+                >
+                  Review {doc.pendingChangeCount}
+                </Button>
+              )}
               <IconButton icon="trash" size="sm" label={`Delete ${doc.title}`} onClick={() => onDelete(doc)} />
             </li>
           ))}

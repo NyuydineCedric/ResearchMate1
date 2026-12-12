@@ -11,4 +11,5 @@
 .saved-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; justify-self: start; max-width: 100%; }
 .saved-project { color: var(--ink-3); font-size: var(--text-sm); max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .saved-time { color: var(--ink-3); font-size: var(--text-sm); min-width: 7ch; text-align: right; }
+.saved-review-btn { flex: 0 0 auto; }
 @media (max-width: 640px) { .saved-project { display: none; } .saved-item { grid-template-columns: auto 1fr auto; } }
