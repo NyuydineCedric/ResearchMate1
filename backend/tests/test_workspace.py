@@ -48,11 +48,12 @@ class WorkspaceApiTests(unittest.TestCase):
         server.FRONTEND_DIST = self.original_dist
         self.temp_dir.cleanup()
 
-    def call(self, path, method="GET", payload=None, raw=False, authenticated=True):
+    def call(self, path, method="GET", payload=None, raw=False, authenticated=True, extra_headers=None):
         body = None if payload is None else json.dumps(payload).encode("utf-8")
         headers = {"Content-Type": "application/json"}
         if authenticated and self.auth_cookie:
             headers["Cookie"] = self.auth_cookie
+        headers.update(extra_headers or {})
         request = Request(
             f"{self.base_url}{path}", data=body, method=method,
             headers=headers,
@@ -211,10 +212,9 @@ class WorkspaceApiTests(unittest.TestCase):
         self.assertEqual(workspace["resources"]["documents"]["count"], 1)
         self.assertEqual(workspace["resources"]["references"]["count"], 1)
         self.assertEqual(workspace["resources"]["questionnaires"]["responses"], 1)
-        self.assertEqual(workspace["resources"]["datasets"]["rows"], 2)
+        self.assertEqual(workspace["resources"]["datasets"]["rows"], 3)
         self.assertEqual(workspace["resources"]["methodologies"]["count"], 1)
         self.assertEqual(workspace["resources"]["conversations"]["count"], 1)
-
         status, milestone, _ = self.call(
             f"/api/projects/{project_id}/milestones/topic",
             "PATCH",
@@ -229,6 +229,182 @@ class WorkspaceApiTests(unittest.TestCase):
         )
         self.assertEqual(topic_milestone["dueDate"], "2032-05-01")
         self.assertIsNotNone(topic_milestone["completedAt"])
+
+    def test_public_questionnaire_collects_validated_answers_and_revokes_link(self):
+        project_id = self.make_project("Public survey")
+        status, result, _ = self.call("/api/questionnaires", "POST", {
+            "title": "Study tools survey",
+            "projectId": project_id,
+            "consent": "Participation is voluntary.",
+            "settings": {"anonymous": True, "preventDuplicates": False},
+            "items": [
+                {
+                    "id": 10, "prompt": "Have you used a study app?",
+                    "type": "multiple_choice", "options": ["Yes", "No"],
+                    "required": True, "objective": "Measure app use",
+                },
+                {
+                    "id": 11, "prompt": "Which app did you use?",
+                    "type": "short_text", "required": True,
+                    "branch": {"questionId": 10, "equals": "Yes"},
+                },
+                {
+                    "id": 12, "prompt": "Which features matter?",
+                    "type": "checkboxes", "options": ["Reminders", "Planning"],
+                    "required": False,
+                },
+            ],
+        })
+        self.assertEqual(status, 201)
+        questionnaire_id = result["questionnaire"]["id"]
+        status, link, _ = self.call(
+            f"/api/questionnaires/{questionnaire_id}/share",
+            "POST",
+            {"passwordProtected": False},
+        )
+        self.assertEqual(status, 201)
+        token = link["share"]["token"]
+        public_path = f"/api/public-questionnaires/{token}"
+        status, public, _ = self.call(public_path, authenticated=False)
+        self.assertEqual(status, 200)
+        self.assertEqual(public["questionnaire"]["title"], "Study tools survey")
+
+        response_path = f"{public_path}/responses"
+        status, missing_consent, _ = self.call(
+            response_path,
+            "POST",
+            {"answers": {"10": "No", "11": "", "12": ["Planning"]}},
+            authenticated=False,
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("consent", missing_consent["error"].lower())
+
+        status, invalid_branch, _ = self.call(
+            response_path,
+            "POST",
+            {
+                "consentAccepted": True,
+                "answers": {"10": "No", "11": "Hidden answer", "12": ["Planning"]},
+            },
+            authenticated=False,
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("response path", invalid_branch["error"])
+
+        status, submitted, _ = self.call(
+            response_path,
+            "POST",
+            {
+                "consentAccepted": True,
+                "answers": {"10": "No", "11": "", "12": ["Planning"]},
+                "respondent": {"name": "Should not be stored"},
+            },
+            authenticated=False,
+        )
+        self.assertEqual(status, 201)
+        self.assertTrue(submitted["submitted"])
+
+        status, _, _ = self.call(
+            response_path,
+            "POST",
+            {
+                "consentAccepted": True,
+                "answers": {"10": "Yes", "11": "A planning app", "12": ["Reminders"]},
+            },
+            authenticated=False,
+        )
+        self.assertEqual(status, 201)
+
+        status, stored, _ = self.call(
+            f"/api/questionnaires/{questionnaire_id}/responses"
+        )
+        self.assertEqual(status, 200)
+        response = stored["responses"][0]
+        self.assertIsNone(response["respondentName"])
+        self.assertEqual(response["answers"][0]["questionId"], 10)
+        self.assertEqual(response["answers"][0]["objective"], "Measure app use")
+        self.assertEqual(response["answers"][1]["answer"], "A planning app")
+        self.assertEqual(response["answers"][2]["answer"], ["Reminders"])
+
+        status, datasets, _ = self.call(f"/api/datasets?projectId={project_id}")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(datasets["datasets"]), 1)
+        self.assertEqual(datasets["datasets"][0]["rowCount"], 2)
+        self.assertEqual(datasets["datasets"][0]["projectId"], project_id)
+
+        status, _, _ = self.call(
+            f"/api/questionnaires/{questionnaire_id}/share",
+            "DELETE",
+            authenticated=True,
+        )
+        self.assertEqual(status, 200)
+        status, unavailable, _ = self.call(public_path, authenticated=False)
+        self.assertEqual(status, 404)
+        self.assertIn("unavailable", unavailable["error"])
+
+    def test_password_protected_duplicate_prevention_uses_browser_cookie(self):
+        status, result, _ = self.call("/api/questionnaires", "POST", {
+            "title": "Protected response test",
+            "settings": {"anonymous": True, "preventDuplicates": True},
+            "items": [{
+                "prompt": "How often do you read?",
+                "type": "short_text",
+                "required": True,
+            }],
+        })
+        self.assertEqual(status, 201)
+        questionnaire_id = result["questionnaire"]["id"]
+        status, result, _ = self.call(
+            f"/api/questionnaires/{questionnaire_id}/share",
+            "POST",
+            {"passwordProtected": True, "password": "secure-survey-pass"},
+        )
+        self.assertEqual(status, 201)
+        token = result["share"]["token"]
+        public_path = f"/api/public-questionnaires/{token}"
+        response_path = f"{public_path}/responses"
+
+        status, locked, _ = self.call(public_path, authenticated=False)
+        self.assertEqual(status, 200)
+        self.assertTrue(locked["requiresPassword"])
+
+        status, _, headers = self.call(
+            f"{public_path}/access",
+            "POST",
+            {"password": "secure-survey-pass"},
+            authenticated=False,
+        )
+        self.assertEqual(status, 200)
+        access_cookie = headers["Set-Cookie"].split(";", 1)[0]
+        status, _, headers = self.call(
+            public_path,
+            authenticated=False,
+            extra_headers={"Cookie": access_cookie},
+        )
+        self.assertTrue(headers.get("Set-Cookie"))
+        participant_cookie = headers["Set-Cookie"].split(";", 1)[0]
+        cookies = f"{access_cookie}; {participant_cookie}"
+        status, _, _ = self.call(
+            response_path,
+            "POST",
+            {"answers": {"1": "Often"}},
+            authenticated=False,
+            extra_headers={"Cookie": cookies},
+        )
+        self.assertEqual(status, 201)
+
+        request = Request(
+            f"{self.base_url}{response_path}",
+            data=json.dumps({"answers": {"1": "Often"}}).encode("utf-8"),
+            method="POST",
+            headers={"Content-Type": "application/json", "Cookie": cookies},
+        )
+        try:
+            with urlopen(request, timeout=5) as response:
+                status = response.status
+        except HTTPError as error:
+            status = error.code
+        self.assertEqual(status, 409)
 
     def test_project_workspace_validates_updates_and_isolates_accounts(self):
         project_id = self.make_project()

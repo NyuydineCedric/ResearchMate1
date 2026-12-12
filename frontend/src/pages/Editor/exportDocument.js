@@ -22,9 +22,15 @@ function buildHtml({ title, html, setup, word }) {
 <meta name="Generator" content="ResearchMate">
 <title>${escapeHtml(title)}</title>
 <style>
-  @page { size: ${page.label} ${page.landscape ? 'landscape' : 'portrait'}; margin: ${page.marginInches}; }
+  @page {
+    size: ${page.label} ${page.landscape ? 'landscape' : 'portrait'};
+    margin: ${page.marginInches};
+    @bottom-right { content: "Page " counter(page); font: 9pt Arial, sans-serif; color: #586575; }
+  }
   body { color: #1b2233; font-family: Literata, Georgia, 'Times New Roman', serif; font-size: 11pt; line-height: 1.6; }
   h1, h2, h3 { font-family: Arial, Helvetica, sans-serif; line-height: 1.2; page-break-after: avoid; }
+  header { margin-bottom: 1.5em; padding-bottom: .6em; border-bottom: 1px solid #c3ccdb; }
+  footer { margin-top: 2em; padding-top: .5em; border-top: 1px solid #c3ccdb; color: #586575; font-size: 9pt; }
   blockquote { margin-left: 1em; padding-left: 1em; border-left: 3px solid #b6c8d9; color: #586575; }
   pre, code { font-family: Consolas, monospace; }
   table { width: 100%; border-collapse: collapse; margin: 1em 0; }

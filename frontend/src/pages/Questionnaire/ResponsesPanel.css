@@ -7,6 +7,7 @@
 .response-list summary::-webkit-details-marker { display: none; }
 .response-list summary span { color: var(--ink-3); font-size: var(--text-sm); }
 .response-list details[open] summary { border-bottom: 1px solid var(--line); }
+.response-identity-summary { margin: 0; padding: .65rem 1rem 0; color: var(--ink-2); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .response-list dl { margin: 0; padding: 0.9rem 1rem 1rem; display: flex; flex-direction: column; gap: 0.8rem; }
 .response-list dt { font-size: var(--text-sm); color: var(--ink-3); }
 .response-list dd { margin: 0.1rem 0 0; font-weight: 560; overflow-wrap: anywhere; }

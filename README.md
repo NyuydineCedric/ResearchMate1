@@ -153,6 +153,14 @@ page. Nothing page-specific leaks into a global stylesheet.
 - Import and export BibTeX and RIS. Confirm imported metadata against the published source and your university's style guide.
 - The Literature Review Assistant analyzes extracted text from selected PDFs. Selected paper text is sent to Google Gemini; responses must include page citations that match the supplied PDF pages. Scanned PDFs without selectable text can still be read and annotated but are not available for AI analysis.
 
+### Questionnaire Design & Data Collection
+- Generate draft questions with Gemini using a selected project's research brief and latest methodology draft; review and edit the result before saving.
+- Build short- and long-answer, multiple-choice, checkbox, dropdown, Likert, linear-scale, Yes/No and date questions. Reorder questions, map them to objectives and variables, and add answer-based branching.
+- Run AI review for clarity, neutrality, repetition, relevance and objective coverage. Findings are suggestions, not institutional approval or a substitute for supervisor review.
+- Publish an account-free respondent link or QR code. Optional password protection, response limits, deadlines, anonymous/identified responses, consent confirmation and browser-level duplicate prevention are supported.
+- Review response summaries, export CSV/Excel/PDF reports, and synchronize collected responses into a project-linked dataset for the existing Analysis module.
+- Copy a print-ready questionnaire into the Document Editor as a separate draft, then edit, print or export it without changing the saved questionnaire.
+
 ---
 
 ## Tests

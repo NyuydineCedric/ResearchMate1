@@ -1,0 +1,21 @@
+.public-questionnaire { min-height: 100vh; padding: 1.5rem 1rem 2rem; background: var(--surface-1); color: var(--ink); }
+.public-questionnaire-brand { max-width: 900px; margin: 0 auto 1.5rem; display: flex; align-items: center; gap: .6rem; font-weight: 700; }
+.public-questionnaire-mark { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: .65rem; background: var(--brand); color: white; }
+.public-questionnaire-secure { margin-left: auto; color: var(--ink-2); font-size: var(--text-xs); font-weight: 500; }
+.public-questionnaire-card { max-width: 900px; margin: 0 auto; padding: clamp(1.25rem, 3vw, 2.5rem); border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); box-shadow: var(--shadow-sm); }
+.public-questionnaire-card > h1 { margin: 0; font-family: var(--font-display); font-size: clamp(1.5rem, 3vw, 2.15rem); }
+.public-questionnaire-card > p { color: var(--ink-2); line-height: 1.6; }
+.public-questionnaire-card form:not(.response-form) { display: grid; gap: 1rem; max-width: 28rem; margin-top: 1.25rem; }
+.public-questionnaire-state { max-width: 900px; margin: 2rem auto; }
+.public-questionnaire-meta { margin-bottom: 1.5rem; }
+.public-questionnaire-closed { margin-top: 1.5rem; padding: 1rem; border-radius: .7rem; background: var(--surface-2); color: var(--ink-2); }
+.public-questionnaire-complete { padding-block: 4rem; text-align: center; }
+.public-questionnaire-check { display: inline-grid; place-items: center; min-width: 3rem; height: 3rem; padding: 0 .75rem; border-radius: 2rem; background: var(--success-soft, #e6f5ee); color: var(--success, #237a52); font-weight: 700; }
+.public-questionnaire-complete h1 { margin-top: 1rem; }
+.public-questionnaire-footer { max-width: 900px; margin: 1.5rem auto 0; color: var(--ink-2); font-size: var(--text-xs); text-align: center; }
+@media (max-width: 600px) {
+  .public-questionnaire { padding-inline: .75rem; }
+  .public-questionnaire-brand { font-size: var(--text-sm); }
+  .public-questionnaire-secure { max-width: 10rem; text-align: right; }
+  .public-questionnaire-card { padding: 1rem; border-radius: .75rem; }
+}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { documentsApi, referencesApi } from '../../api'
 import ProjectSelect from '../../components/shared/ProjectSelect/ProjectSelect'
 import Button from '../../components/ui/Button/Button'
@@ -31,6 +31,7 @@ const DRAFT_KEY = 'researchmate.editor-draft'
 
 export default function Editor() {
   const { documentId } = useParams()
+  const location = useLocation()
   const [searchParams] = useSearchParams()
   const requestedProjectId = Number(searchParams.get('projectId'))
   const initialProjectId = Number.isSafeInteger(requestedProjectId) && requestedProjectId > 0
@@ -46,6 +47,7 @@ export default function Editor() {
   docsRef.current = docs.data
 
   const paperRef = useRef(null)
+  const importedDraftRef = useRef(false)
   const editableRef = useRef(null)
   const titleRef = useRef(null)
   const wasReviewOpenRef = useRef(false)
@@ -121,6 +123,23 @@ export default function Editor() {
     if (found) loadDocument(found)
     else { toast.error('That document no longer exists.'); navigate('/editor', { replace: true }) }
   }, [documentId, docs.loading, loadDocument, navigate, toast])
+
+  useEffect(() => {
+    const incoming = location.state?.questionnaireDraft
+    if (docs.loading || documentId || importedDraftRef.current || !incoming) return
+    if (typeof incoming.title !== 'string' || typeof incoming.html !== 'string') return
+    importedDraftRef.current = true
+    paperRef.current?.setHtml(sanitizeHtml(incoming.html))
+    setTitle(incoming.title.slice(0, 200))
+    setProjectId(Number.isSafeInteger(incoming.projectId) && incoming.projectId > 0 ? incoming.projectId : null)
+    setCurrentId(null)
+    currentIdRef.current = null
+    setSavedAt(null)
+    setDirty(true)
+    setRevision((value) => value + 1)
+    toast.info('Questionnaire copied into a new document draft. The original questionnaire is unchanged.')
+    navigate('/editor', { replace: true, state: null })
+  }, [documentId, docs.loading, location.state, navigate, toast])
 
   useEffect(() => {
     if (!currentId || dirty) return

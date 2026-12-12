@@ -16,12 +16,14 @@ export default function ResponsesPanel({ questionnaire, responses, loading, onPr
     <Panel
       className="responses-panel"
       title="Responses"
-      description="Stored in this local database. This does not publish a public survey link."
+      description="Track participant submissions, review individual answers, and reuse the live dataset in Analysis."
       actions={
         <>
           <Button icon="file" onClick={onPreview} disabled={disabled || !questionnaire.items.length}>Preview and submit</Button>
-          <Button icon="download" onClick={onExport} disabled={!count}>Export CSV</Button>
-          <Button variant="primary" icon="analysis" onClick={onAnalyze} disabled={!count} loading={analyzing}>Analyse responses</Button>
+          <Button icon="download" onClick={() => onExport('csv')} disabled={!count || analyzing} loading={analyzing}>CSV</Button>
+          <Button icon="download" onClick={() => onExport('xlsx')} disabled={!count || analyzing}>Excel</Button>
+          <Button icon="file" onClick={() => onExport('pdf')} disabled={!count || analyzing}>PDF report</Button>
+          <Button variant="primary" icon="analysis" onClick={onAnalyze} disabled={!count || analyzing} loading={analyzing}>Analyse responses</Button>
         </>
       }
     >
@@ -43,6 +45,11 @@ export default function ResponsesPanel({ questionnaire, responses, loading, onPr
                   <li key={r.id}>
                     <details>
                       <summary><strong>Response {count - index}</strong><span>{relativeTime(r.submittedAt)}</span></summary>
+                      {(r.respondentName || r.respondentEmail) && (
+                        <p className="response-identity-summary">
+                          {r.respondentName || 'Name not supplied'}{r.respondentEmail ? ` · ${r.respondentEmail}` : ''}
+                        </p>
+                      )}
                       <dl>
                         {r.answers.map((a) => (
                           <div key={a.questionId}><dt>{a.prompt}</dt><dd>{a.answer || <em>No answer</em>}</dd></div>

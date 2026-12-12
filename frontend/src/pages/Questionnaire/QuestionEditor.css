@@ -1,10 +1,23 @@
 .question { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
 .question-head { display: flex; align-items: center; gap: 0.7rem; padding: 0.9rem 0.9rem 0.9rem 1rem; }
 .question-number { flex: none; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: var(--radius-pill); background: var(--marker); color: var(--marker-text); font-family: var(--font-display); font-weight: 700; font-size: var(--text-sm); }
+.question-drag { flex: none; padding: .3rem; color: var(--ink-3); font-weight: 700; cursor: grab; user-select: none; }
+.question-drag:active { cursor: grabbing; }
 .question-prompt { flex: 1; font-weight: 560; }
 .question-tools { display: flex; gap: 0.1rem; flex: none; }
-.question-body { display: grid; grid-template-columns: 14rem 1fr; gap: 1.5rem; padding: 0 1.2rem 1.2rem 3.6rem; }
+.question-body { display: grid; grid-template-columns: minmax(12rem, .65fr) minmax(0, 1.35fr); gap: 1rem 1.5rem; padding: 0 1.2rem 1.2rem 3.6rem; }
 .question-config { display: flex; flex-direction: column; gap: 0.5rem; }
 .question-config .toggle { margin-top: 0.5rem; justify-content: flex-end; gap: 0.8rem; flex-direction: row-reverse; }
 .question-options { display: flex; flex-direction: column; gap: 0.35rem; }
-@media (max-width: 760px) { .question-body { grid-template-columns: 1fr; padding-left: 1.2rem; } .question-head { flex-wrap: wrap; } .question-prompt { flex-basis: 70%; } }
+.question-mapping { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.question-branch { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(10rem, .7fr) minmax(10rem, 1fr) minmax(10rem, 1fr); align-items: end; gap: .4rem .75rem; }
+.question-branch > .field-label, .question-branch > .field-hint { grid-column: 1 / -1; }
+.question-branch .field-hint { margin: 0; }
+@media (max-width: 760px) {
+  .question-body { grid-template-columns: 1fr; padding-left: 1.2rem; }
+  .question-head { flex-wrap: wrap; }
+  .question-prompt { flex-basis: 60%; }
+  .question-options, .question-mapping, .question-branch { grid-column: 1; }
+  .question-branch { grid-template-columns: 1fr; }
+  .question-mapping { grid-template-columns: 1fr; }
+}

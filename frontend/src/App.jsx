@@ -12,6 +12,7 @@ const ProjectWorkspace = lazy(() => import('./pages/ProjectWorkspace'))
 const Editor = lazy(() => import('./pages/Editor'))
 const References = lazy(() => import('./pages/References'))
 const Questionnaire = lazy(() => import('./pages/Questionnaire'))
+const PublicQuestionnaire = lazy(() => import('./pages/Questionnaire/PublicQuestionnaire'))
 const Analysis = lazy(() => import('./pages/Analysis'))
 const Assistant = lazy(() => import('./pages/Assistant'))
 const Methodology = lazy(() => import('./pages/Methodology'))
@@ -28,6 +29,7 @@ export default function App() {
         <Route path="/login" element={<AuthPage mode="login" />} />
       </Route>
         <Route path="/share/:token" element={<SharedDocument />} />
+        <Route path="/survey/:token" element={<PublicQuestionnaire />} />
       <Route element={<RequireAuth />}>
         <Route element={<AppShell />}>
           <Route path="/dashboard" element={<Dashboard />} />
