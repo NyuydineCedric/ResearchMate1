@@ -209,7 +209,7 @@ export default function Dashboard() {
               <ul className="dash-list">
                 {data.projects.map((project) => (
                   <li key={project.id}>
-                    <Link to="/projects" className="dash-project">
+                    <Link to={`/projects/${project.id}`} className="dash-project">
                       <Tile icon="projects" tone={project.status === 'active' ? 'pen' : 'muted'} />
                       <div className="dash-project-main">
                         <div className="dash-project-top">

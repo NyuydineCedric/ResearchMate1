@@ -1,13 +1,15 @@
 """Tests for the endpoints and behaviours added in the React rebuild."""
+import base64
 import json
 import os
 import sys
 import tempfile
 import threading
+import io
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -68,6 +70,35 @@ class WorkspaceApiTests(unittest.TestCase):
         self.assertEqual(status, 201)
         return result["project"]["id"]
 
+    @staticmethod
+    def text_pdf(text):
+        escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        stream = f"BT /F1 12 Tf 72 720 Td ({escaped}) Tj ET".encode("ascii")
+        objects = [
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
+        ]
+        pdf = bytearray(b"%PDF-1.4\n")
+        offsets = [0]
+        for object_id, content in enumerate(objects, start=1):
+            offsets.append(len(pdf))
+            pdf.extend(f"{object_id} 0 obj\n".encode())
+            pdf.extend(content)
+            pdf.extend(b"\nendobj\n")
+        xref_offset = len(pdf)
+        pdf.extend(f"xref\n0 {len(objects) + 1}\n".encode())
+        pdf.extend(b"0000000000 65535 f \n")
+        for offset in offsets[1:]:
+            pdf.extend(f"{offset:010d} 00000 n \n".encode())
+        pdf.extend(
+            f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
+            f"startxref\n{xref_offset}\n%%EOF\n".encode()
+        )
+        return bytes(pdf)
+
     # ----- project editing -----
     def test_project_can_be_edited_in_full(self):
         project_id = self.make_project()
@@ -89,6 +120,398 @@ class WorkspaceApiTests(unittest.TestCase):
         self.assertEqual(status, 400)
         status, _, _ = self.call("/api/projects/999", "PUT", {"title": "Ghost"})
         self.assertEqual(status, 404)
+
+    def test_project_workspace_connects_research_tools_and_tracks_milestones(self):
+        project_id = self.make_project("Student wellbeing")
+        brief = {
+            "topic": "Social media use and student wellbeing",
+            "background": "Students use social platforms daily.",
+            "problem": "The relationship is unclear in this setting.",
+            "objectives": "Measure use and wellbeing.",
+            "questions": "How is use associated with wellbeing?",
+            "hypotheses": "Higher use is associated with lower wellbeing.",
+            "location": "Main campus",
+            "targetPopulation": "Undergraduate students",
+        }
+        status, result, _ = self.call(
+            f"/api/projects/{project_id}/workspace",
+            "PATCH",
+            {"researchContext": brief},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["workspace"]["researchContext"], brief)
+
+        self.assertEqual(self.call("/api/documents", "POST", {
+            "title": "Proposal draft", "content": "<p>Study plan</p>",
+            "projectId": project_id,
+        })[0], 201)
+        status, reference, _ = self.call("/api/references", "POST", {
+            "title": "Student social media use",
+            "authors": "Research Group",
+            "year": "2025",
+            "projectId": project_id,
+        })
+        self.assertEqual(status, 201)
+        self.assertEqual(reference["reference"]["projectId"], project_id)
+        status, filtered, _ = self.call(f"/api/references?projectId={project_id}")
+        self.assertEqual(status, 200)
+        self.assertEqual([item["id"] for item in filtered["references"]], [reference["reference"]["id"]])
+
+        status, questionnaire, _ = self.call("/api/questionnaires", "POST", {
+            "title": "Wellbeing survey",
+            "projectId": project_id,
+            "items": [{
+                "prompt": "How often do you use social media?",
+                "type": "text",
+                "required": True,
+            }],
+        })
+        self.assertEqual(status, 201)
+        questionnaire_id = questionnaire["questionnaire"]["id"]
+        self.assertEqual(self.call(
+            f"/api/questionnaires/{questionnaire_id}/responses",
+            "POST",
+            {"answers": {"1": "Every day"}},
+        )[0], 201)
+        self.assertEqual(self.call("/api/datasets", "POST", {
+            "sourceName": "survey.csv",
+            "projectId": project_id,
+            "csv": "hours,score\n2,6\n4,4\n",
+        })[0], 201)
+        methodology_payload = {
+            "title": "Social media study methodology",
+            "projectId": project_id,
+            "information": {**brief, "topic": brief["topic"]},
+            "sections": {"design": "A cross-sectional survey design."},
+            "messages": [],
+        }
+        self.assertEqual(self.call("/api/methodologies", "POST", methodology_payload)[0], 201)
+
+        _, conversation, _ = self.call("/api/assistant/conversations", "POST", {
+            "projectId": project_id,
+        })
+        with patch.object(server, "gemini_answer", return_value="Use cautious interpretation.") as generate:
+            status, _, _ = self.call(
+                f"/api/assistant/conversations/{conversation['conversation']['id']}/messages",
+                "POST",
+                {"question": "How should I interpret my study data?"},
+            )
+        self.assertEqual(status, 200)
+        context = generate.call_args.args[1]
+        self.assertEqual(context["researchBrief"]["objectives"], brief["objectives"])
+        self.assertIn("cross-sectional", context["methodology"]["sections"]["design"])
+        self.assertEqual(context["references"][0]["title"], "Student social media use")
+        self.assertIn("How often do you use social media?", context["questionnaires"][0]["questions"])
+        self.assertEqual(context["datasets"][0]["rowCount"], 2)
+
+        status, result, _ = self.call(f"/api/projects/{project_id}/workspace")
+        self.assertEqual(status, 200)
+        workspace = result["workspace"]
+        self.assertEqual(len(workspace["milestones"]), len(server.PROJECT_STAGE_DEFINITIONS))
+        self.assertEqual(workspace["resources"]["documents"]["count"], 1)
+        self.assertEqual(workspace["resources"]["references"]["count"], 1)
+        self.assertEqual(workspace["resources"]["questionnaires"]["responses"], 1)
+        self.assertEqual(workspace["resources"]["datasets"]["rows"], 2)
+        self.assertEqual(workspace["resources"]["methodologies"]["count"], 1)
+        self.assertEqual(workspace["resources"]["conversations"]["count"], 1)
+
+        status, milestone, _ = self.call(
+            f"/api/projects/{project_id}/milestones/topic",
+            "PATCH",
+            {"status": "completed", "dueDate": "2032-05-01"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(milestone["milestone"]["status"], "completed")
+        status, result, _ = self.call(f"/api/projects/{project_id}/workspace")
+        topic_milestone = next(
+            item for item in result["workspace"]["milestones"]
+            if item["stageKey"] == "topic"
+        )
+        self.assertEqual(topic_milestone["dueDate"], "2032-05-01")
+        self.assertIsNotNone(topic_milestone["completedAt"])
+
+    def test_project_workspace_validates_updates_and_isolates_accounts(self):
+        project_id = self.make_project()
+        status, _, _ = self.call(
+            f"/api/projects/{project_id}/workspace",
+            "PATCH",
+            {"researchContext": {"topic": 12}},
+        )
+        self.assertEqual(status, 400)
+        status, _, _ = self.call(
+            f"/api/projects/{project_id}/milestones/topic",
+            "PATCH",
+            {"status": "done", "dueDate": "2030-01-01"},
+        )
+        self.assertEqual(status, 400)
+        status, _, _ = self.call(
+            f"/api/projects/{project_id}/milestones/topic",
+            "PATCH",
+            {"status": "completed", "dueDate": "tomorrow"},
+        )
+        self.assertEqual(status, 400)
+
+        status, _, headers = self.call(
+            "/api/auth/register",
+            "POST",
+            {"email": "other-workspace@example.com", "password": "other-workspace-password"},
+            authenticated=False,
+        )
+        self.assertEqual(status, 201)
+        original_cookie = self.auth_cookie
+        self.auth_cookie = headers["Set-Cookie"].split(";", 1)[0]
+        try:
+            status, _, _ = self.call(f"/api/projects/{project_id}/workspace")
+            self.assertEqual(status, 404)
+            self.assertEqual(self.call(f"/api/references?projectId={project_id}")[1]["references"], [])
+        finally:
+            self.auth_cookie = original_cookie
+
+    def test_project_workspace_filters_methodology_drafts_and_conversations(self):
+        project_id = self.make_project("Project-scoped study")
+        other_project_id = self.make_project("Another study")
+        for title, linked_project_id in (
+            ("Linked methodology", project_id),
+            ("Other methodology", other_project_id),
+            ("Unlinked methodology", None),
+        ):
+            status, _, _ = self.call("/api/methodologies", "POST", {
+                "title": title,
+                "projectId": linked_project_id,
+                "information": {"topic": title},
+                "sections": {},
+                "messages": [],
+            })
+            self.assertEqual(status, 201)
+        for linked_project_id in (project_id, other_project_id, None):
+            status, _, _ = self.call("/api/assistant/conversations", "POST", {
+                "projectId": linked_project_id,
+            })
+            self.assertEqual(status, 201)
+
+        status, result, _ = self.call(f"/api/methodologies?projectId={project_id}")
+        self.assertEqual(status, 200)
+        self.assertEqual([draft["title"] for draft in result["methodologies"]], ["Linked methodology"])
+        status, result, _ = self.call(f"/api/assistant/conversations?projectId={project_id}")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(result["conversations"]), 1)
+        self.assertEqual(result["conversations"][0]["projectId"], project_id)
+
+        for endpoint in ("/api/methodologies", "/api/assistant/conversations"):
+            status, _, _ = self.call(f"{endpoint}?projectId=0")
+            self.assertEqual(status, 400)
+
+    def test_reference_metadata_discovery_and_bibliography_import(self):
+        project_id = self.make_project("Reference integration")
+        status, result, _ = self.call("/api/references", "POST", {
+            "title": "Original title",
+            "authors": "Ada Author",
+            "type": "article",
+            "year": "2023",
+            "doi": "10.1000/example",
+            "journal": "Research Journal",
+            "volume": "8",
+            "issue": "2",
+            "pages": "20-29",
+            "publisher": "Academic Press",
+            "keywords": "methods; evidence",
+            "tags": "methodology; core",
+            "notes": "Check the sample limitations.",
+            "projectId": project_id,
+        })
+        self.assertEqual(status, 201)
+        reference_id = result["reference"]["id"]
+        self.assertEqual(result["reference"]["journal"], "Research Journal")
+        self.assertEqual(result["reference"]["tags"], "methodology; core")
+
+        updated_payload = {
+            **result["reference"],
+            "title": "Updated title",
+        }
+        status, result, _ = self.call(f"/api/references/{reference_id}", "PUT", updated_payload)
+        self.assertEqual(status, 200)
+        self.assertEqual(result["reference"]["title"], "Updated title")
+        self.assertEqual(result["reference"]["doi"], "10.1000/example")
+
+        crossref_item = {
+            "title": ["Metadata title"],
+            "author": [{"given": "Sam", "family": "Scholar"}],
+            "type": "journal-article",
+            "published-print": {"date-parts": [[2024, 3]]},
+            "container-title": ["Verified Journal"],
+            "volume": "12",
+            "issue": "1",
+            "page": "4-16",
+            "publisher": "Publisher",
+            "DOI": "10.1000/verified",
+            "URL": "https://doi.org/10.1000/verified",
+        }
+        with patch("httpx.get") as request:
+            response = Mock()
+            response.json.return_value = {"message": crossref_item}
+            response.raise_for_status.return_value = None
+            request.return_value = response
+            status, result, _ = self.call("/api/references/metadata", "POST", {
+                "identifier": "https://doi.org/10.1000/verified",
+            })
+        self.assertEqual(status, 200)
+        self.assertEqual(result["publication"]["journal"], "Verified Journal")
+        self.assertEqual(result["publication"]["year"], "2024")
+        self.assertEqual(request.call_args.args[0], "https://api.crossref.org/works/10.1000/verified")
+
+        openalex = {
+            "results": [{
+                "title": "Search result",
+                "doi": "https://doi.org/10.1000/search",
+                "authorships": [{"author": {"display_name": "A. Researcher"}}],
+                "publication_year": 2022,
+                "type": "article",
+                "primary_location": {"source": {"display_name": "Indexed Journal"}},
+                "biblio": {"volume": "4", "issue": "1", "first_page": "10", "last_page": "18"},
+                "abstract_inverted_index": {"Evidence": [0], "matters.": [1]},
+                "keywords": [],
+            }],
+        }
+        crossref_search = {
+            "message": {"items": [{
+                **crossref_item,
+                "title": ["Search result"],
+                "DOI": "10.1000/search",
+                "published-print": {"date-parts": [[2022]]},
+            }]},
+        }
+        semantic = {
+            "data": [{
+                "title": "Search result",
+                "authors": [{"name": "A. Researcher"}],
+                "year": 2022,
+                "abstract": "Evidence matters.",
+                "journal": {"name": "Indexed Journal"},
+                "externalIds": {"DOI": "10.1000/search"},
+                "publicationTypes": ["JournalArticle"],
+            }],
+        }
+        with patch("httpx.get") as request:
+            responses = []
+            for body in (openalex, crossref_search, semantic):
+                response = Mock()
+                response.json.return_value = body
+                response.raise_for_status.return_value = None
+                responses.append(response)
+            request.side_effect = responses
+            status, result, _ = self.call("/api/references/search", "POST", {
+                "query": "student research methods",
+                "limit": 4,
+            })
+        self.assertEqual(status, 200)
+        self.assertEqual(len(result["results"]), 1)
+        self.assertEqual(result["results"][0]["source"], "OpenAlex")
+        self.assertEqual(result["results"][0]["abstract"], "Evidence matters.")
+
+        ris = "\n".join([
+            "TY  - JOUR",
+            "TI  - Imported journal paper",
+            "AU  - Rowan, R.",
+            "PY  - 2021",
+            "JO  - Test Journal",
+            "DO  - 10.1000/ris",
+            "ER  -",
+        ])
+        status, preview, _ = self.call("/api/references/import/preview", "POST", {
+            "format": "ris", "content": ris,
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(preview["references"][0]["title"], "Imported journal paper")
+        status, existing, _ = self.call(f"/api/references?projectId={project_id}")
+        self.assertEqual(len(existing["references"]), 1)
+        status, result, _ = self.call("/api/references/import", "POST", {
+            "format": "ris", "content": ris, "projectId": project_id,
+        })
+        self.assertEqual(status, 201)
+        self.assertEqual(result["references"][0]["projectId"], project_id)
+        self.assertEqual(result["references"][0]["doi"], "10.1000/ris")
+
+        bibtex = "@article{sample2020, title={BibTeX Imported}, author={Jane Doe and John Smith}, journal={Bib Journal}, year={2020}, doi={10.1000/bib}}"
+        status, result, _ = self.call("/api/references/import", "POST", {
+            "format": "bibtex", "content": bibtex, "projectId": project_id,
+        })
+        self.assertEqual(status, 201)
+        self.assertEqual(result["references"][0]["title"], "BibTeX Imported")
+        self.assertEqual(result["references"][0]["journal"], "Bib Journal")
+        self.assertEqual(result["references"][0]["doi"], "10.1000/bib")
+
+    def test_private_pdf_library_annotations_and_grounded_literature_assistant(self):
+        project_id = self.make_project("Paper workspace")
+        _, created, _ = self.call("/api/references", "POST", {
+            "title": "Evidence and careful comparison",
+            "authors": "Researcher, A.",
+            "year": "2025",
+            "projectId": project_id,
+        })
+        reference_id = created["reference"]["id"]
+        pdf = self.text_pdf("A careful comparison is supported by the extracted study evidence.")
+        status, result, _ = self.call(f"/api/references/{reference_id}/pdf", "POST", {
+            "fileName": "evidence.pdf",
+            "fileBase64": base64.b64encode(pdf).decode("ascii"),
+        })
+        self.assertEqual(status, 201)
+        self.assertEqual(result["pdf"]["pageCount"], 1)
+        self.assertTrue(result["pdf"]["searchable"])
+        status, workspace, _ = self.call(f"/api/projects/{project_id}/workspace")
+        self.assertEqual(status, 200)
+        self.assertEqual(workspace["workspace"]["resources"]["references"]["papersWithPdf"], 1)
+        self.assertEqual(self.call(f"/api/references/{reference_id}/pdf", raw=True)[0], 200)
+        status, result, _ = self.call(f"/api/references/{reference_id}/pdf/text")
+        self.assertIn("study evidence", result["pages"][0]["text"])
+
+        status, result, _ = self.call(f"/api/references/{reference_id}/annotations", "POST", {
+            "kind": "highlight", "page": 1,
+            "quote": "careful comparison",
+            "note": "Potentially useful framing.",
+        })
+        self.assertEqual(status, 201)
+        annotation_id = result["annotation"]["id"]
+        status, result, _ = self.call(f"/api/references/{reference_id}/annotations")
+        self.assertEqual(result["annotations"][0]["quote"], "careful comparison")
+
+        with patch.object(server, "gemini_answer", return_value="The paper supports a cautious comparison [R1, p. 1].") as generate:
+            status, result, _ = self.call("/api/references/literature-review", "POST", {
+                "referenceIds": [reference_id],
+                "question": "Compare the paper's main point.",
+            })
+        self.assertEqual(status, 200)
+        self.assertIn("[R1, p. 1]", result["answer"])
+        self.assertEqual(result["sources"][0]["pages"], [1])
+        context = generate.call_args.args[1]
+        self.assertIn("careful comparison", context["papers"][0]["pages"][0]["text"])
+        with patch.object(server, "gemini_answer", return_value="The evidence is clear [R1, p. 99]."):
+            status, _, _ = self.call("/api/references/literature-review", "POST", {
+                "referenceIds": [reference_id],
+                "question": "Compare the paper's main point.",
+            })
+        self.assertEqual(status, 502)
+
+        status, _, _ = self.call(
+            f"/api/references/{reference_id}/annotations/{annotation_id}", "DELETE"
+        )
+        self.assertEqual(status, 200)
+        status, _, _ = self.call(f"/api/references/{reference_id}/pdf", "DELETE")
+        self.assertEqual(status, 200)
+        self.assertEqual(self.call(f"/api/references/{reference_id}/pdf", raw=True)[0], 404)
+
+        original_cookie = self.auth_cookie
+        _, _, headers = self.call(
+            "/api/auth/register",
+            "POST",
+            {"email": "other-reference@example.com", "password": "other-reference-password"},
+            authenticated=False,
+        )
+        self.auth_cookie = headers["Set-Cookie"].split(";", 1)[0]
+        try:
+            self.assertEqual(self.call(f"/api/references/{reference_id}/pdf/text")[0], 404)
+            self.assertEqual(self.call(f"/api/references/{reference_id}/annotations")[0], 404)
+        finally:
+            self.auth_cookie = original_cookie
 
     # ----- deletes -----
     def test_deleting_a_project_keeps_its_documents_but_unlinks_them(self):

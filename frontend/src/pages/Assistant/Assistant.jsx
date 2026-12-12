@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { assistantApi } from '../../api'
 import Button from '../../components/ui/Button/Button'
 import { SelectField, Textarea } from '../../components/ui/Field/Field'
@@ -17,20 +18,32 @@ const MAX_LENGTH = 4000
 
 export default function Assistant() {
   useDocumentTitle('AI assistant')
+  const [searchParams] = useSearchParams()
+  const requestedProjectId = Number(searchParams.get('projectId'))
+  const initialProjectId = Number.isSafeInteger(requestedProjectId) && requestedProjectId > 0
+    ? requestedProjectId
+    : null
+  const requestedConversationId = Number(searchParams.get('conversationId'))
+  const initialConversationId = Number.isSafeInteger(requestedConversationId) && requestedConversationId > 0
+    ? requestedConversationId
+    : null
   const toast = useToast()
   const { projects } = useProjects()
   const [confirm, confirmDialog] = useConfirm()
-  const { data: conversations, loading: listLoading, reload: reloadList } = useFetch(() => assistantApi.conversations(), [], { initialData: [] })
-
   const [activeId, setActiveId] = useState(null)
   const [activeConversation, setActiveConversation] = useState(null)
   const [messages, setMessages] = useState([])
   const [threadLoading, setThreadLoading] = useState(false)
-  const [draftProjectId, setDraftProjectId] = useState(null)
+  const [draftProjectId, setDraftProjectId] = useState(initialProjectId)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const composer = useRef(null)
+  const { data: conversations, loading: listLoading, reload: reloadList } = useFetch(
+    () => assistantApi.conversations(draftProjectId),
+    [draftProjectId],
+    { initialData: [] },
+  )
 
   const open = useCallback(async (id) => {
     setActiveId(id)
@@ -40,6 +53,7 @@ export default function Assistant() {
       const result = await assistantApi.conversation(id)
       setActiveConversation(result.conversation)
       setMessages(result.messages)
+      setDraftProjectId(result.conversation.projectId)
     } catch (err) {
       toast.error(err.message)
       setActiveId(null)
@@ -47,6 +61,10 @@ export default function Assistant() {
       setThreadLoading(false)
     }
   }, [toast])
+
+  useEffect(() => {
+    if (initialConversationId) open(initialConversationId)
+  }, [initialConversationId, open])
 
   const startNew = () => {
     setActiveId(null)

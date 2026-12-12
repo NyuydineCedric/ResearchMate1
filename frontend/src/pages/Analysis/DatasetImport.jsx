@@ -6,10 +6,10 @@ import ProjectSelect from '../../components/shared/ProjectSelect/ProjectSelect'
 import { MAX_DATASET_BYTES, fileExtension, fileToBase64, readTextFile } from '../../utils/files'
 import './DatasetImport.css'
 
-export default function DatasetImport({ onImported, onClose }) {
+export default function DatasetImport({ initialProjectId = null, onImported, onClose }) {
   const input = useRef(null)
   const [file, setFile] = useState(null)
-  const [projectId, setProjectId] = useState(null)
+  const [projectId, setProjectId] = useState(initialProjectId)
   const [dragging, setDragging] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

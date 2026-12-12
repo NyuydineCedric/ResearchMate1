@@ -52,6 +52,11 @@ export function sanitizeHtml(value) {
       const { color, backgroundColor, fontSize, textAlign } = node.style
       const fontFamily = node.style.fontFamily.replace(/["']/g, '').trim()
       const href = node.tagName === 'A' ? node.getAttribute('href') : null
+      const referenceId = node.tagName === 'SPAN' ? node.getAttribute('data-reference-id') : null
+      const citationStyle = node.tagName === 'SPAN' ? node.getAttribute('data-citation-style') : null
+      const researchmateBibliography = node.tagName === 'DIV'
+        ? node.getAttribute('data-researchmate-bibliography')
+        : null
       Array.from(node.attributes).forEach((attribute) => node.removeAttribute(attribute.name))
 
       if (color && CSS.supports('color', color)) node.style.color = color
@@ -59,6 +64,15 @@ export function sanitizeHtml(value) {
       if (/^(8|9|[1-9]\d|1[0-3]\d|14[0-4])px$/.test(fontSize)) node.style.fontSize = fontSize
       if (FONT_PATTERN.test(fontFamily)) node.style.fontFamily = fontFamily
       if (['left', 'center', 'right', 'justify'].includes(textAlign)) node.style.textAlign = textAlign
+      if (node.tagName === 'SPAN' && /^[1-9]\d{0,8}$/.test(referenceId ?? '')) {
+        node.setAttribute('data-reference-id', referenceId)
+        if (['apa7', 'mla9', 'harvard', 'chicago', 'ieee', 'vancouver'].includes(citationStyle)) {
+          node.setAttribute('data-citation-style', citationStyle)
+        }
+      }
+      if (node.tagName === 'DIV' && researchmateBibliography === 'true') {
+        node.setAttribute('data-researchmate-bibliography', 'true')
+      }
 
       if (node.tagName === 'A' && href) {
         try {

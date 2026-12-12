@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import Icon from '../../components/ui/Icon/Icon'
 import { IconButton } from '../../components/ui/Button/Button'
 import StatusChip from '../../components/ui/StatusChip/StatusChip'
@@ -18,7 +19,7 @@ export default function ProjectCard({ project, onEdit, onDelete, onProgress }) {
     <article className="project-card">
       <div className="project-card-main">
         <div className="project-card-title">
-          <h3>{project.title}</h3>
+          <h3><Link to={`/projects/${project.id}`}>{project.title}</Link></h3>
           <StatusChip status={project.status} />
         </div>
         {project.description && <p className="project-card-description">{project.description}</p>}

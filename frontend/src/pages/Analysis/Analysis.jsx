@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { datasetsApi } from '../../api'
 import Button from '../../components/ui/Button/Button'
 import EmptyState from '../../components/ui/EmptyState/EmptyState'
@@ -35,13 +35,25 @@ const TABS = [
 export default function Analysis() {
   useDocumentTitle('Data analysis')
   const { datasetId } = useParams()
+  const [searchParams] = useSearchParams()
+  const requestedProjectId = Number(searchParams.get('projectId'))
+  const projectId = Number.isSafeInteger(requestedProjectId) && requestedProjectId > 0
+    ? requestedProjectId
+    : null
   const navigate = useNavigate()
   const toast = useToast()
   const [confirm, confirmDialog] = useConfirm()
 
   const list = useFetch(() => datasetsApi.list(), [], { initialData: [] })
   const datasets = list.data
-  const activeId = datasetId ? Number(datasetId) : datasets[0]?.id ?? null
+  const visibleDatasets = useMemo(
+    () => projectId ? datasets.filter((dataset) => dataset.projectId === projectId) : datasets,
+    [datasets, projectId],
+  )
+  const requestedDatasetId = Number(datasetId)
+  const activeId = datasetId && visibleDatasets.some((dataset) => dataset.id === requestedDatasetId)
+    ? requestedDatasetId
+    : visibleDatasets[0]?.id ?? null
 
   const detail = useFetch(() => (activeId ? datasetsApi.get(activeId) : Promise.resolve(null)), [activeId])
   const dataset = detail.data && detail.data.id === activeId ? detail.data : null
@@ -49,16 +61,16 @@ export default function Analysis() {
   const [tab, setTab] = useState('overview')
   const [importing, setImporting] = useState(false)
 
-  const options = useMemo(() => datasets.map((d) => (
+  const options = useMemo(() => visibleDatasets.map((d) => (
     <option key={d.id} value={d.id}>{d.sourceName} · {d.rowCount.toLocaleString()} {d.rowCount === 1 ? 'row' : 'rows'}{d.questionnaireId ? ' · questionnaire' : ''}</option>
-  )), [datasets])
+  )), [visibleDatasets])
 
   const handleImported = async (created) => {
     setImporting(false)
     toast.success(`Imported ${created.rowCount.toLocaleString()} rows and ${created.columnCount} variables.`)
     await list.reload({ silent: true })
     setTab('overview')
-    navigate(`/analysis/${created.id}`)
+    navigate(`/analysis/${created.id}${created.projectId ? `?projectId=${created.projectId}` : ''}`)
   }
 
   const handleExport = () => {
@@ -74,13 +86,13 @@ export default function Analysis() {
       await datasetsApi.remove(dataset.id)
       toast.success('Dataset deleted.')
       await list.reload({ silent: true })
-      navigate('/analysis')
+      navigate(`/analysis${projectId ? `?projectId=${projectId}` : ''}`)
     } catch (err) {
       toast.error(err.message)
     }
   }
 
-  const noData = !list.loading && datasets.length === 0
+  const noData = !list.loading && visibleDatasets.length === 0
 
   return (
     <div className="analysis-page">
@@ -90,14 +102,14 @@ export default function Analysis() {
         actions={<Button variant="primary" icon="upload" onClick={() => setImporting((v) => !v)}>Import dataset</Button>}
       />
 
-      {importing && <DatasetImport onImported={handleImported} onClose={() => setImporting(false)} />}
+      {importing && <DatasetImport initialProjectId={projectId} onImported={handleImported} onClose={() => setImporting(false)} />}
       {list.error && <ErrorMessage onRetry={list.reload}>{list.error}</ErrorMessage>}
 
       {noData && !importing ? (
         <EmptyState icon="analysis" title="No datasets yet"
           message="Import a supported data file, or collect responses in a questionnaire and send them here."
           action={<Button variant="primary" icon="upload" onClick={() => setImporting(true)}>Import your first dataset</Button>} />
-      ) : datasets.length > 0 && (
+      ) : visibleDatasets.length > 0 && (
         <>
           <div className="analysis-toolbar">
             <label className="analysis-picker">

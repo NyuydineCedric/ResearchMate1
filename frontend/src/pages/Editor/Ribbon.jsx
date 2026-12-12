@@ -1,7 +1,13 @@
 import { useState } from 'react'
 import { Input, Select } from '../../components/ui/Field/Field'
 import Tabs from '../../components/ui/Tabs/Tabs'
-import { formatInText, sortReferences, formatCitation } from '../../utils/citations'
+import {
+  CITATION_STYLES,
+  citationReferenceOrder,
+  formatInText,
+  sortReferences,
+  formatCitation,
+} from '../../utils/citations'
 import { DOCUMENT_FONTS, DOCUMENT_FONT_SIZES, escapeHtml } from '../../utils/richText'
 import { PAGE_SIZES } from './pageSetup'
 import ToolButton from './ToolButton'
@@ -79,16 +85,30 @@ function HomePanel({ cmd }) {
   )
 }
 
-function InsertPanel({ cmd, references }) {
+function InsertPanel({ cmd, references, citationStyle, onCitationStyleChange, getDocumentHtml }) {
   const [url, setUrl] = useState('')
   const [referenceId, setReferenceId] = useState('')
   const sorted = sortReferences(references)
   const chosen = sorted.find((r) => String(r.id) === referenceId) ?? sorted[0]
 
   const addLink = () => { if (cmd.insertLink(url)) setUrl('') }
+  const cited = () => citationReferenceOrder(getDocumentHtml(), sorted)
+  const insertCitation = () => {
+    if (!chosen) return
+    const citedReferences = cited()
+    const position = citedReferences.findIndex((reference) => reference.id === chosen.id)
+    const number = position >= 0 ? position + 1 : citedReferences.length + 1
+    const citation = formatInText(chosen, citationStyle, number)
+    cmd.insertHtml(`<span data-reference-id="${chosen.id}" data-citation-style="${citationStyle}">${escapeHtml(citation)}</span>&nbsp;`)
+  }
   const addBibliography = () => {
-    const items = sorted.map((r) => `<p>${escapeHtml(formatCitation(r))}</p>`).join('')
-    cmd.insertHtml(`<h2>References</h2>${items}`)
+    const inDocument = cited()
+    const items = citationStyle === 'ieee' || citationStyle === 'vancouver' ? inDocument : sortReferences(inDocument)
+    const order = new Map(inDocument.map((reference, index) => [reference.id, index + 1]))
+    const rows = items.map((reference) => (
+      `<p>${escapeHtml(formatCitation(reference, citationStyle, order.get(reference.id)))}</p>`
+    )).join('')
+    cmd.insertHtml(`<div data-researchmate-bibliography="true"><h2>References</h2>${rows}</div>`)
   }
 
   return (
@@ -100,13 +120,16 @@ function InsertPanel({ cmd, references }) {
         <ToolButton label="Insert horizontal line" onClick={() => cmd.exec('insertHorizontalRule')}>—</ToolButton>
       </Group>
       <Group caption="Citations">
+        <Select aria-label="Citation style" className="ribbon-reference" value={citationStyle} onChange={(event) => onCitationStyleChange(event.target.value)}>
+          {CITATION_STYLES.map((style) => <option key={style.value} value={style.value}>{style.label}</option>)}
+        </Select>
         {sorted.length ? (
           <>
             <Select aria-label="Saved reference" className="ribbon-reference" value={chosen ? String(chosen.id) : ''} onChange={(e) => setReferenceId(e.target.value)}>
               {sorted.map((r) => <option key={r.id} value={r.id}>{formatInText(r)} {r.title.slice(0, 40)}</option>)}
             </Select>
-            <button type="button" className="ribbon-text-button" onMouseDown={(e) => e.preventDefault()} onClick={() => chosen && cmd.insertText(formatInText(chosen))}>Insert citation</button>
-            <button type="button" className="ribbon-text-button" onMouseDown={(e) => e.preventDefault()} onClick={addBibliography}>Insert bibliography</button>
+            <button type="button" className="ribbon-text-button" onMouseDown={(e) => e.preventDefault()} onClick={insertCitation}>Insert citation</button>
+            <button type="button" className="ribbon-text-button" onMouseDown={(e) => e.preventDefault()} disabled={!cited().length} title={!cited().length ? 'Insert at least one citation first.' : undefined} onClick={addBibliography}>Insert/update bibliography</button>
           </>
         ) : (
           <span className="ribbon-note">Save references on the References page to cite them here.</span>
@@ -138,14 +161,15 @@ function LayoutPanel({ setup, onSetup }) {
   )
 }
 
-export default function Ribbon({ cmd, setup, onSetup, references, spellcheck, onSpellcheck, zoom, onZoom, focusMode, onFocusMode, words, chars }) {
+export default function Ribbon({ cmd, setup, onSetup, references, citationStyle, onCitationStyleChange, getDocumentHtml, spellcheck, onSpellcheck, zoom, onZoom, focusMode, onFocusMode, words, chars }) {
   const [tab, setTab] = useState('home')
   return (
     <div className="ribbon">
       <Tabs label="Document tools" tabs={TABS} value={tab} onChange={setTab} />
       <div className="ribbon-panel" role="tabpanel">
         {tab === 'home' && <HomePanel cmd={cmd} />}
-        {tab === 'insert' && <InsertPanel cmd={cmd} references={references} />}
+        {tab === 'insert' && <InsertPanel cmd={cmd} references={references} citationStyle={citationStyle}
+          onCitationStyleChange={onCitationStyleChange} getDocumentHtml={getDocumentHtml} />}
         {tab === 'layout' && <LayoutPanel setup={setup} onSetup={onSetup} />}
         {tab === 'review' && (
           <Group caption="Proofing">

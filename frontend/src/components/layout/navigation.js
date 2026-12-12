@@ -7,6 +7,7 @@ export const NAV_ITEMS = [
   { to: '/questionnaires', label: 'Questionnaires', icon: 'questionnaire' },
   { to: '/analysis', label: 'Data analysis', icon: 'analysis' },
   { to: '/assistant', label: 'AI assistant', icon: 'assistant' },
+  { to: '/methodology', label: 'Methodology assistant', icon: 'references' },
 ]
 
 export const FOOTER_ITEMS = [{ to: '/settings', label: 'Settings', icon: 'settings' }]

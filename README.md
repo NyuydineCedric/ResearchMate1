@@ -112,7 +112,7 @@ page. Nothing page-specific leaks into a global stylesheet.
 - **Edit and delete** projects, documents, datasets and AI conversations (the original could
   only create them).
 - Project **search, status filter and sorting**; progress is one slider that saves as you let go.
-- References: **search and filter**, edit, delete, and **copy in-text citations**.
+- Research Library: discover papers through **OpenAlex, Crossref and Semantic Scholar**; look up DOI metadata; manage project-linked references; review BibTeX/RIS imports; and export styled bibliographies.
 - Questionnaires: **reorder, duplicate** and remove questions, one-option-per-line editing,
   a per-question **results summary** with bars, and a participant preview that enforces
   *required* questions.
@@ -145,6 +145,13 @@ page. Nothing page-specific leaks into a global stylesheet.
   `=HYPERLINK(...)` is neutralised) and include a UTF-8 BOM so Excel reads accents correctly.
 - Optimistic UI (progress, chat messages) **rolls back** if the server rejects the change.
 - The backend can now serve the built frontend, with a path-traversal-safe static handler.
+
+### Research Library & Citation Manager
+- Search public academic indexes or fetch DOI metadata from Crossref. Search terms and DOI lookups are sent to those providers; returned metadata is presented for review before saving.
+- Store PDF papers in the account's private SQLite workspace (up to 6 MB and 500 pages per PDF), read them in the browser, and save page-linked highlights and notes.
+- Select APA 7, MLA 9, Harvard, Chicago, IEEE or Vancouver citations. The editor records inserted references and refreshes the bibliography from those citations when saving or exporting.
+- Import and export BibTeX and RIS. Confirm imported metadata against the published source and your university's style guide.
+- The Literature Review Assistant analyzes extracted text from selected PDFs. Selected paper text is sent to Google Gemini; responses must include page citations that match the supplied PDF pages. Scanned PDFs without selectable text can still be read and annotated but are not available for AI analysis.
 
 ---
 

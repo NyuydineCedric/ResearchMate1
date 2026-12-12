@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { documentsApi, referencesApi } from '../../api'
 import ProjectSelect from '../../components/shared/ProjectSelect/ProjectSelect'
 import Button from '../../components/ui/Button/Button'
@@ -11,6 +11,7 @@ import { useConfirm } from '../../hooks/useConfirm'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import { useFetch } from '../../hooks/useFetch'
 import { readStorage, removeStorage, writeStorage } from '../../hooks/useLocalStorage'
+import { getCitationStyle, saveCitationStyle, refreshBibliographyHtml } from '../../utils/citations'
 import { aiContentToHtml, escapeHtml, fromStoredContent, sanitizeHtml, toStoredContent } from '../../utils/richText'
 import { relativeTimeInline } from '../../utils/format'
 import DocumentPaper from './DocumentPaper'
@@ -30,13 +31,17 @@ const DRAFT_KEY = 'researchmate.editor-draft'
 
 export default function Editor() {
   const { documentId } = useParams()
+  const [searchParams] = useSearchParams()
+  const requestedProjectId = Number(searchParams.get('projectId'))
+  const initialProjectId = Number.isSafeInteger(requestedProjectId) && requestedProjectId > 0
+    ? requestedProjectId
+    : null
   const navigate = useNavigate()
   const toast = useToast()
   const { settings, update } = useSettings()
   const [confirm, confirmDialog] = useConfirm()
 
   const docs = useFetch(() => documentsApi.list(), [], { initialData: [] })
-  const refs = useFetch(() => referencesApi.list(), [], { initialData: [] })
   const docsRef = useRef(docs.data)
   docsRef.current = docs.data
 
@@ -46,7 +51,9 @@ export default function Editor() {
   const wasReviewOpenRef = useRef(false)
 
   const [title, setTitle] = useState('')
-  const [projectId, setProjectId] = useState(null)
+  const [projectId, setProjectId] = useState(initialProjectId)
+  const refs = useFetch(() => referencesApi.list(), [], { initialData: [] })
+  const [citationStyle, setCitationStyle] = useState(getCitationStyle)
   const [currentId, setCurrentId] = useState(null)
   const currentIdRef = useRef(null)
   const [reviewAfterLoadId, setReviewAfterLoadId] = useState(null)
@@ -97,14 +104,14 @@ export default function Editor() {
   const resetToBlank = useCallback(() => {
     paperRef.current?.setHtml('')
     setTitle('')
-    setProjectId(null)
+    setProjectId(initialProjectId)
     setCurrentId(null)
     currentIdRef.current = null
     setSavedAt(null)
     setDirty(false)
     setRecovery(null)
     setReviewOpen(false)
-  }, [])
+  }, [initialProjectId])
 
   useEffect(() => {
     if (docs.loading || !documentId) return
@@ -174,7 +181,8 @@ export default function Editor() {
       return
     }
     setSaving(true)
-    const payload = { title: title.trim(), content: toStoredContent(paperRef.current.getHtml()), projectId }
+    const html = refreshBibliographyHtml(paperRef.current.getHtml(), refs.data, citationStyle)
+    const payload = { title: title.trim(), content: toStoredContent(html), projectId }
     try {
       const doc = currentIdRef.current ? await documentsApi.update(currentIdRef.current, payload) : await documentsApi.create(payload)
       const isNew = currentIdRef.current === null
@@ -191,7 +199,7 @@ export default function Editor() {
     } finally {
       setSaving(false)
     }
-  }, [saving, title, projectId, toast, navigate, docs])
+  }, [saving, title, projectId, toast, navigate, docs, refs.data, citationStyle])
 
   useEffect(() => {
     const onKey = (event) => {
@@ -253,7 +261,7 @@ export default function Editor() {
   const doExport = async (format) => {
     if (!title.trim()) toast.info('Tip: give the document a title so exported files have a useful name.')
     try {
-      const source = paperRef.current.getHtml()
+      const source = refreshBibliographyHtml(paperRef.current.getHtml(), refs.data, citationStyle)
       const parsed = new DOMParser().parseFromString(source, 'text/html')
       if (format !== 'txt') {
         const images = Array.from(parsed.querySelectorAll('img[src^="/api/generated-images/"]'))
@@ -356,7 +364,10 @@ export default function Editor() {
         </div>
 
         {!focusMode && !reviewOpen && (
-          <Ribbon cmd={cmd} setup={setup} onSetup={update} references={refs.data} spellcheck={settings.spellcheck}
+          <Ribbon cmd={cmd} setup={setup} onSetup={update} references={refs.data} citationStyle={citationStyle}
+            onCitationStyleChange={(style) => { setCitationStyle(style); saveCitationStyle(style) }}
+            getDocumentHtml={() => paperRef.current?.getHtml() ?? ''}
+            spellcheck={settings.spellcheck}
             onSpellcheck={(spellcheck) => update({ spellcheck })} zoom={zoom} onZoom={setZoom} focusMode={focusMode}
             onFocusMode={setFocusMode} words={metrics.words} chars={metrics.chars} />
         )}

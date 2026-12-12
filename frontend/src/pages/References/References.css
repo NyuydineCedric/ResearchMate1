@@ -8,8 +8,26 @@
 .references-disclaimer { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.9rem; color: var(--ink-3); font-size: var(--text-sm); }
 .references-none { padding: 2rem 1rem; }
 .references-loading { display: flex; flex-direction: column; gap: 0.75rem; }
+.reference-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem; }
+.reference-header-actions .control { width: auto; min-width: 7rem; }
+.references-hidden-input { display: none; }
+.references-tabs { display: flex; gap: 0.2rem; margin-bottom: 0.9rem; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.references-tabs button { flex: 0 0 auto; padding: 0.7rem 0.9rem; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.references-tabs button.is-active { border-bottom-color: var(--pen); color: var(--ink); font-weight: 700; }
+.references-import-preview { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 0.9rem; padding: 1rem; border: 1px solid var(--marker); border-radius: var(--radius-lg); background: var(--surface); }
+.references-import-preview-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.references-import-preview-head h2 { font-size: var(--text-md); }
+.references-import-preview-head p, .references-import-preview li span { color: var(--ink-2); font-size: var(--text-sm); line-height: 1.5; }
+.references-import-preview ul { display: grid; gap: 0.5rem; max-height: 18rem; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.references-import-preview li { display: grid; gap: 0.15rem; padding: 0.65rem; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.references-import-preview li strong { font-size: var(--text-sm); }
 
 .references-empty { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; padding: 4rem 1.5rem; text-align: center; }
 .references-empty-icon { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: var(--radius-lg); background: var(--surface-sunken); color: var(--ink-2); }
 .references-empty h2 { font-size: var(--text-xl); }
 .references-empty p { max-width: 46ch; margin-bottom: 0.5rem; color: var(--ink-2); line-height: 1.6; }
+@media (max-width: 720px) {
+  .reference-header-actions { justify-content: flex-start; }
+  .reference-header-actions .control { min-width: 6rem; }
+  .references-import-preview-head { flex-direction: column; }
+}

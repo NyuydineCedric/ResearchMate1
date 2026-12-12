@@ -8,11 +8,13 @@ const Landing = lazy(() => import('./pages/Landing'))
 const AuthPage = lazy(() => import('./pages/Auth/AuthPage'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Projects = lazy(() => import('./pages/Projects'))
+const ProjectWorkspace = lazy(() => import('./pages/ProjectWorkspace'))
 const Editor = lazy(() => import('./pages/Editor'))
 const References = lazy(() => import('./pages/References'))
 const Questionnaire = lazy(() => import('./pages/Questionnaire'))
 const Analysis = lazy(() => import('./pages/Analysis'))
 const Assistant = lazy(() => import('./pages/Assistant'))
+const Methodology = lazy(() => import('./pages/Methodology'))
 const Settings = lazy(() => import('./pages/Settings'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 const SharedDocument = lazy(() => import('./pages/SharedDocument/SharedDocument'))
@@ -30,6 +32,7 @@ export default function App() {
         <Route element={<AppShell />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/projects" element={<Projects />} />
+          <Route path="/projects/:projectId" element={<ProjectWorkspace />} />
           <Route path="/editor" element={<Editor />} />
           <Route path="/editor/:documentId" element={<Editor />} />
           <Route path="/references" element={<References />} />
@@ -38,6 +41,7 @@ export default function App() {
           <Route path="/analysis" element={<Analysis />} />
           <Route path="/analysis/:datasetId" element={<Analysis />} />
           <Route path="/assistant" element={<Assistant />} />
+          <Route path="/methodology" element={<Methodology />} />
           <Route path="/settings" element={<Settings />} />
         </Route>
       </Route>

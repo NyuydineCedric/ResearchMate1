@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { questionnairesApi } from '../../api'
 import ProjectSelect from '../../components/shared/ProjectSelect/ProjectSelect'
 import Button from '../../components/ui/Button/Button'
@@ -27,16 +27,27 @@ import './Questionnaire.css'
 export default function Questionnaire() {
   useDocumentTitle('Questionnaires')
   const { questionnaireId } = useParams()
+  const [searchParams] = useSearchParams()
+  const requestedProjectId = Number(searchParams.get('projectId'))
+  const workspaceProjectId = Number.isSafeInteger(requestedProjectId) && requestedProjectId > 0
+    ? requestedProjectId
+    : null
   const navigate = useNavigate()
   const toast = useToast()
   const [confirm, confirmDialog] = useConfirm()
 
   const list = useFetch(() => questionnairesApi.list(), [], { initialData: [] })
+  const visibleQuestionnaires = useMemo(
+    () => workspaceProjectId
+      ? list.data.filter((questionnaire) => questionnaire.projectId === workspaceProjectId)
+      : list.data,
+    [list.data, workspaceProjectId],
+  )
   const listRef = useRef(list.data)
   listRef.current = list.data
 
-  const [draft, setDraft] = useState(() => emptyDraft())
-  const [baseline, setBaseline] = useState(() => draftSignature(emptyDraft()))
+  const [draft, setDraft] = useState(() => emptyDraft(workspaceProjectId))
+  const [baseline, setBaseline] = useState(() => draftSignature(emptyDraft(workspaceProjectId)))
   const [showAi, setShowAi] = useState(false)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
@@ -70,14 +81,14 @@ export default function Questionnaire() {
 
   const startNew = async () => {
     if (!(await discardOk())) return
-    load(emptyDraft())
+    load(emptyDraft(workspaceProjectId))
     setShowAi(false)
-    navigate('/questionnaires')
+    navigate(`/questionnaires${workspaceProjectId ? `?projectId=${workspaceProjectId}` : ''}`)
   }
 
   const select = async (id) => {
     if (id === draft.id || !(await discardOk())) return
-    navigate(`/questionnaires/${id}`)
+    navigate(`/questionnaires/${id}${workspaceProjectId ? `?projectId=${workspaceProjectId}` : ''}`)
   }
 
   const patchItem = (key, patch) => setDraft((d) => ({ ...d, items: d.items.map((i) => (i.key === key ? { ...i, ...patch } : i)) }))
@@ -117,7 +128,9 @@ export default function Questionnaire() {
       list.setData((current) => (draft.id ? current.map((q) => (q.id === record.id ? record : q)) : [record, ...current]))
       load(fromApiQuestionnaire(record))
       toast.success(draft.id ? 'Questionnaire updated.' : 'Questionnaire saved.')
-      if (!draft.id) navigate(`/questionnaires/${record.id}`)
+      if (!draft.id) {
+        navigate(`/questionnaires/${record.id}${record.projectId ? `?projectId=${record.projectId}` : ''}`)
+      }
     } catch (err) {
       setFormError(err.message)
     } finally {
@@ -131,8 +144,8 @@ export default function Questionnaire() {
     try {
       await questionnairesApi.remove(draft.id)
       list.setData((current) => current.filter((q) => q.id !== draft.id))
-      load(emptyDraft())
-      navigate('/questionnaires')
+      load(emptyDraft(workspaceProjectId))
+      navigate(`/questionnaires${workspaceProjectId ? `?projectId=${workspaceProjectId}` : ''}`)
       toast.success('Questionnaire deleted.')
     } catch (err) {
       toast.error(err.message)
@@ -154,7 +167,7 @@ export default function Questionnaire() {
     try {
       const dataset = await questionnairesApi.toDataset(draft.id)
       toast.success('Responses are ready to analyse.')
-      navigate(`/analysis/${dataset.id}`)
+      navigate(`/analysis/${dataset.id}${dataset.projectId ? `?projectId=${dataset.projectId}` : ''}`)
     } catch (err) {
       toast.error(err.message)
     } finally {
@@ -182,7 +195,7 @@ export default function Questionnaire() {
       <div className="q-layout">
         <aside className="q-side">
           <h2 className="q-side-title">Saved questionnaires</h2>
-          <QuestionnaireList questionnaires={list.data} loading={list.loading && !list.data.length} activeId={draft.id} onSelect={select} />
+          <QuestionnaireList questionnaires={visibleQuestionnaires} loading={list.loading && !visibleQuestionnaires.length} activeId={draft.id} onSelect={select} />
         </aside>
 
         <div className="q-main">

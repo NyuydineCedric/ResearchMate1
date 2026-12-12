@@ -97,6 +97,157 @@ class AssistantApiTests(unittest.TestCase):
         conversation = result["conversation"]
         return conversation["id"]
 
+    def test_methodology_generation_returns_structured_sections_and_integrity_guidance(self) -> None:
+        sections = {key: f"Draft for {key}." for key in server.METHODOLOGY_SECTIONS}
+        generated = {
+            "sections": sections,
+            "missingInformation": ["Confirm the accessible population size."],
+        }
+        information = {
+            "topic": "Student study habits",
+            "background": "Students report different study routines.",
+            "problem": "The local context is not yet documented.",
+            "objectives": "Describe study routines.",
+            "questions": "What routines are used?",
+            "hypotheses": "",
+            "location": "Campus",
+            "targetPopulation": "Undergraduate students",
+            "populationSize": "",
+            "confidenceLevel": "",
+            "marginOfError": "",
+            "expectedProportion": "",
+        }
+        with patch.object(server, "gemini_answer", return_value=json.dumps(generated)) as generate:
+            status, result = self.request_json(
+                "/api/methodologies/generate",
+                "POST",
+                {"information": information},
+            )
+
+        self.assertEqual(status, 200)
+        self.assertEqual(result["sections"], {
+            **sections,
+            "missingInformation": ["Confirm the accessible population size."],
+        })
+        messages, context = generate.call_args.args
+        self.assertIn("Return only a JSON object", messages[0]["content"])
+        self.assertEqual(context["researchInformation"]["topic"], information["topic"])
+        self.assertEqual(generate.call_args.kwargs["response_mime_type"], "application/json")
+        self.assertIn(
+            "Never invent research findings, sources, citations",
+            generate.call_args.kwargs["additional_system_instruction"],
+        )
+
+    def test_methodology_generation_rejects_missing_topic_without_calling_gemini(self) -> None:
+        with patch.object(server, "gemini_answer") as generate:
+            status, result = self.request_json(
+                "/api/methodologies/generate",
+                "POST",
+                {"information": {"topic": " ", "background": "Some context"}},
+            )
+        self.assertEqual(status, 400)
+        self.assertIn("topic is required", result["error"])
+        generate.assert_not_called()
+
+    def test_methodology_generation_rejects_invalid_gemini_structure(self) -> None:
+        with patch.object(server, "gemini_answer", return_value='{"sections": {}}'):
+            status, result = self.request_json(
+                "/api/methodologies/generate",
+                "POST",
+                {"information": {"topic": "Student study habits"}},
+            )
+        self.assertEqual(status, 502)
+        self.assertIn("methodology chapter", result["error"])
+
+    def test_methodology_section_regeneration_and_follow_up_use_gemini(self) -> None:
+        information = {"topic": "Student study habits"}
+        with patch.object(
+            server,
+            "gemini_answer",
+            return_value=json.dumps({
+                "content": "Use a voluntary informed-consent process.",
+                "missingInformation": ["Name the institution's review body."],
+            }),
+        ) as generate_section:
+            status, result = self.request_json(
+                "/api/methodologies/sections/ethics",
+                "POST",
+                {"information": information, "currentContent": "Old ethics section."},
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["section"], "ethics")
+        self.assertIn("informed-consent", result["content"])
+        self.assertIn(
+            "Old ethics section.",
+            generate_section.call_args.args[1]["currentSection"],
+        )
+
+        with patch.object(server, "gemini_answer", return_value="Explain the consent approach.") as chat:
+            status, result = self.request_json(
+                "/api/methodologies/chat",
+                "POST",
+                {
+                    "information": information,
+                    "sections": {"ethics": result["content"]},
+                    "messages": [
+                        {"role": "user", "content": "How do I protect participants?"},
+                        {"role": "assistant", "content": "Use an appropriate consent process."},
+                    ],
+                    "question": "Why is consent needed?",
+                },
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["answer"], "Explain the consent approach.")
+        self.assertEqual(
+            [message["role"] for message in chat.call_args.args[0]],
+            ["user", "assistant", "user"],
+        )
+        self.assertIn("currentMethodology", chat.call_args.args[1])
+
+    def test_methodology_drafts_persist_with_the_selected_project(self) -> None:
+        status, project_result = self.request_json(
+            "/api/projects",
+            "POST",
+            {"title": "Student study project", "researchArea": "Education"},
+        )
+        self.assertEqual(status, 201)
+        project_id = project_result["project"]["id"]
+        payload = {
+            "title": "Study habits",
+            "projectId": project_id,
+            "information": {"topic": "Study habits"},
+            "sections": {"approach": "A mixed-methods recommendation."},
+            "messages": [
+                {"role": "user", "content": "Why mixed methods?"},
+                {"role": "assistant", "content": "It addresses complementary questions."},
+            ],
+        }
+        status, result = self.request_json("/api/methodologies", "POST", payload)
+        self.assertEqual(status, 201)
+        draft_id = result["methodology"]["id"]
+        self.assertEqual(result["methodology"]["projectTitle"], "Student study project")
+        self.assertEqual(result["methodology"]["sections"]["approach"], payload["sections"]["approach"])
+        self.assertEqual(len(result["methodology"]["messages"]), 2)
+
+        status, result = self.request_json("/api/methodologies")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["methodologies"][0]["id"], draft_id)
+        status, result = self.request_json(f"/api/methodologies/{draft_id}")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["methodology"]["information"]["topic"], "Study habits")
+
+        payload["sections"]["approach"] = "A revised quantitative recommendation."
+        status, result = self.request_json(
+            f"/api/methodologies/{draft_id}", "PUT", payload
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            result["methodology"]["sections"]["approach"],
+            "A revised quantitative recommendation.",
+        )
+        self.assertEqual(self.request_json(f"/api/methodologies/{draft_id}", "DELETE")[0], 200)
+        self.assertEqual(self.request_json(f"/api/methodologies/{draft_id}")[0], 404)
+
     def test_writing_assistant_returns_a_suggestion_using_supplied_draft_text(self) -> None:
         source_text = "This sentence have a grammar error."
         with patch.object(server, "gemini_answer", return_value="This sentence has a grammar error.") as generate:

@@ -1,7 +1,8 @@
 import { get, post, del } from './client'
 
 export const assistantApi = {
-  conversations: () => get('/api/assistant/conversations').then((r) => r.conversations),
+  conversations: (projectId = null) =>
+    get(`/api/assistant/conversations${projectId ? `?projectId=${projectId}` : ''}`).then((r) => r.conversations),
   /** Returns { conversation, messages }. */
   conversation: (id) => get(`/api/assistant/conversations/${id}`),
   create: ({ title, projectId } = {}) =>

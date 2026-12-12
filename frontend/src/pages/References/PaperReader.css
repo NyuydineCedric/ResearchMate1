@@ -1,0 +1,23 @@
+.paper-reader-modal { width: min(94vw, 78rem); }
+.paper-reader-modal .modal-body { max-height: min(78vh, 58rem); }
+.paper-reader-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(19rem, 0.8fr); gap: 1rem; min-height: 36rem; }
+.paper-reader-document { min-height: 36rem; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); }
+.paper-reader-document iframe { display: block; width: 100%; height: 100%; min-height: 36rem; border: 0; }
+.paper-reader-notes { display: flex; flex-direction: column; gap: 0.7rem; min-width: 0; max-height: 70vh; overflow-y: auto; }
+.paper-reader-notes h3 { margin-top: 0.5rem; font-size: var(--text-md); }
+.paper-page-select { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; color: var(--ink-2); font-size: var(--text-sm); font-weight: 600; }
+.paper-page-select select { max-width: 11rem; padding: 0.45rem 0.65rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; }
+.paper-page-text { max-height: 23rem; overflow: auto; padding: 0.85rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); color: var(--ink-2); font-family: var(--font-doc); font-size: var(--text-sm); line-height: 1.7; white-space: pre-wrap; user-select: text; }
+.paper-page-text mark { padding: 0.04rem 0.08rem; background: color-mix(in srgb, var(--marker) 55%, white); }
+.paper-selection, .paper-no-text, .paper-annotation-empty { color: var(--ink-3); font-size: var(--text-sm); line-height: 1.5; }
+.paper-annotation-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.paper-annotation { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; padding: 0.7rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); }
+.paper-annotation blockquote { margin: 0.45rem 0; padding-left: 0.65rem; border-left: 3px solid var(--marker); color: var(--ink-2); font-family: var(--font-doc); font-size: var(--text-sm); }
+.paper-annotation p { color: var(--ink-2); font-size: var(--text-sm); white-space: pre-wrap; }
+.paper-reader-loading { display: grid; gap: 0.8rem; }
+@media (max-width: 850px) {
+  .paper-reader-modal .modal-body { max-height: 78vh; }
+  .paper-reader-layout { grid-template-columns: 1fr; min-height: 0; }
+  .paper-reader-document, .paper-reader-document iframe { min-height: 48vh; }
+  .paper-reader-notes { max-height: 45vh; }
+}
